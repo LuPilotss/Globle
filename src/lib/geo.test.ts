@@ -74,7 +74,7 @@ describe('geo calculations', () => {
     expect(directionLabel('SW')).toBe('South-West');
   });
 
-  it('maps close distances to stronger heat and darker crimson color', () => {
+  it('maps close distances to distinctly different tier colors (bordering vs 100-300km vs far)', () => {
     const nearHeat = distanceToHeat(300);
     const farHeat = distanceToHeat(12000);
     expect(nearHeat).toBeGreaterThan(farHeat);
@@ -82,25 +82,30 @@ describe('geo calculations', () => {
     expect(distanceToHeat(20000)).toBe(0);
 
     expect(distanceToColor(0, true)).toBe('#10b981');
-    const closeColor = distanceToColor(100);
-    const farColor = distanceToColor(14500);
-    expect(closeColor).toMatch(/^#[0-9a-f]{6}$/);
-    expect(farColor).toMatch(/^#[0-9a-f]{6}$/);
-    // Close color has much lower blue/green channel (deeper red) than pale far color
-    const closeGreen = parseInt(closeColor.slice(3, 5), 16);
-    const farGreen = parseInt(farColor.slice(3, 5), 16);
-    expect(closeGreen).toBeLessThan(farGreen);
+
+    const bordering = distanceToColor(0, false);
+    const ultra = distanceToColor(150, false);
+    const veryClose = distanceToColor(400, false);
+    const close = distanceToColor(900, false);
+    const warm = distanceToColor(1800, false);
+    const cool = distanceToColor(3500, false);
+    const cold = distanceToColor(7000, false);
+    const freezing = distanceToColor(12000, false);
+
+    const unique = new Set([bordering, ultra, veryClose, close, warm, cool, cold, freezing]);
+    expect(unique.size).toBe(8);
   });
 
   it('formats distance and proximity labels', () => {
     expect(formatDistance(1234.6)).toBe('1,235 km');
     expect(proximityLabel(0, true, false)).toBe('Found it!');
     expect(proximityLabel(0, false, true)).toBe('Bordering!');
-    expect(proximityLabel(400, false, false)).toBe('Scorching');
-    expect(proximityLabel(1200, false, false)).toBe('Very close');
-    expect(proximityLabel(2500, false, false)).toBe('Warm');
-    expect(proximityLabel(5000, false, false)).toBe('Cool');
-    expect(proximityLabel(8000, false, false)).toBe('Cold');
+    expect(proximityLabel(150, false, false)).toBe('Ultra close');
+    expect(proximityLabel(400, false, false)).toBe('Very close');
+    expect(proximityLabel(900, false, false)).toBe('Close');
+    expect(proximityLabel(1800, false, false)).toBe('Warm');
+    expect(proximityLabel(3500, false, false)).toBe('Cool');
+    expect(proximityLabel(7000, false, false)).toBe('Cold');
     expect(proximityLabel(12000, false, false)).toBe('Freezing');
   });
 });

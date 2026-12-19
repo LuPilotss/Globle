@@ -36,6 +36,7 @@ import {
   directionArrow,
   directionLabel,
   formatDistance,
+  PROXIMITY_TIERS,
   proximityLabel,
 } from './lib/geo';
 import { loadSettings, saveSettings, THEMES } from './lib/settings';
@@ -457,9 +458,15 @@ export default function App() {
           />
 
           <div className="heat-legend" aria-label="Proximity color legend">
-            <span>Far</span>
-            <div className="heat-bar" />
-            <span>Close</span>
+            {[...PROXIMITY_TIERS].reverse().map((tier) => (
+              <div key={tier.id} className="legend-tier" title={tier.label}>
+                <span
+                  className="legend-swatch"
+                  style={{ backgroundColor: tier.color }}
+                />
+                <span className="legend-label">{tier.shortLabel}</span>
+              </div>
+            ))}
           </div>
         </section>
 

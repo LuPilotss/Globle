@@ -5,7 +5,7 @@ import type {
 } from '../types/game';
 
 export const EARTH_RADIUS_KM = 6371;
-/** Maximum practical distance on Earth for color normalization (half circumference ≈ 20,015 km). */
+/** Maximum practical distance on Earth for heat normalization (half circumference ≈ 20,015 km). */
 export const MAX_HEAT_DISTANCE_KM = 15000;
 const KM_TO_MI = 0.621371;
 
@@ -136,7 +136,6 @@ export function directionLabel(direction: CompassDirection): string {
 /**
  * Converts distance (km) into normalized proximity heat [0, 1].
  * 1.0 = exact/adjacent (strong deep color), 0.0 = very far (pale light color).
- * Uses a mild power curve so nearby countries stand out clearly.
  */
 export function distanceToHeat(distanceKm: number): number {
   const clamped = Math.max(0, Math.min(MAX_HEAT_DISTANCE_KM, distanceKm));
@@ -144,54 +143,44 @@ export function distanceToHeat(distanceKm: number): number {
   return Math.pow(linear, 1.35);
 }
 
-interface ColorStop {
-  stop: number;
-  r: number;
-  g: number;
-  b: number;
+export interface ProximityTier {
+  id: string;
+  label: string;
+  shortLabel: string;
+  maxKm: number;
+  color: string;
 }
 
 /**
- * Heatmap palette: very far = pale sunny cream, medium = vivid tangerine/coral,
- * very close = intense crimson magenta. Exact match gets vibrant emerald separately.
+ * Sharply distinct proximity color tiers so players can immediately tell apart
+ * Bordering (0 km), 1-250 km, 251-600 km, 601-1200 km, 1201-2500 km, and farther guesses.
  */
-const HEAT_STOPS: ColorStop[] = [
-  { stop: 0.0, r: 254, g: 249, b: 231 }, // soft warm cream (very far)
-  { stop: 0.25, r: 253, g: 214, b: 102 }, // sunny gold
-  { stop: 0.5, r: 251, g: 146, b: 60 }, // vivid orange
-  { stop: 0.78, r: 239, g: 68, b: 68 }, // bright red
-  { stop: 1.0, r: 159, g: 18, b: 57 }, // deep crimson (adjacent/hot)
+export const PROXIMITY_TIERS: ProximityTier[] = [
+  { id: 'bordering', label: 'Bordering!', shortLabel: '0 km', maxKm: 0, color: '#9d174d' }, // deep royal magenta
+  { id: 'ultra', label: 'Ultra close', shortLabel: '<250', maxKm: 250, color: '#dc2626' }, // vivid crimson red
+  { id: 'very-close', label: 'Very close', shortLabel: '<600', maxKm: 600, color: '#f97316' }, // fiery orange
+  { id: 'close', label: 'Close', shortLabel: '<1.2k', maxKm: 1200, color: '#f59e0b' }, // warm amber
+  { id: 'warm', label: 'Warm', shortLabel: '<2.5k', maxKm: 2500, color: '#eab308' }, // bright gold-yellow
+  { id: 'cool', label: 'Cool', shortLabel: '<5k', maxKm: 5000, color: '#fde68a' }, // pale sand
+  { id: 'cold', label: 'Cold', shortLabel: '<9k', maxKm: 9000, color: '#c7d2fe' }, // cool lavender-ice
+  { id: 'freezing', label: 'Freezing', shortLabel: '9k+', maxKm: Infinity, color: '#f1f5f9' }, // crisp frost white
 ];
 
-function lerp(a: number, b: number, t: number): number {
-  return Math.round(a + (b - a) * t);
-}
+export const EXACT_MATCH_COLOR = '#10b981';
 
-/** Converts distance (km) to a hex fill color for the globe and guess list. */
+/** Converts distance (km) to a sharply distinguishable hex color for globe & guess rows. */
 export function distanceToColor(distanceKm: number, isCorrect = false): string {
-  if (isCorrect) return '#10b981';
+  if (isCorrect) return EXACT_MATCH_COLOR;
+  const d = Math.max(0, Math.round(distanceKm));
+  if (d === 0) return PROXIMITY_TIERS[0]!.color;
 
-  const heat = distanceToHeat(distanceKm);
-  let lower = HEAT_STOPS[0]!;
-  let upper = HEAT_STOPS[HEAT_STOPS.length - 1]!;
-
-  for (let i = 0; i < HEAT_STOPS.length - 1; i += 1) {
-    const cur = HEAT_STOPS[i]!;
-    const next = HEAT_STOPS[i + 1]!;
-    if (heat >= cur.stop && heat <= next.stop) {
-      lower = cur;
-      upper = next;
-      break;
+  for (let i = 1; i < PROXIMITY_TIERS.length; i += 1) {
+    const tier = PROXIMITY_TIERS[i]!;
+    if (d <= tier.maxKm) {
+      return tier.color;
     }
   }
-
-  const span = upper.stop - lower.stop || 1;
-  const t = Math.max(0, Math.min(1, (heat - lower.stop) / span));
-  const r = lerp(lower.r, upper.r, t);
-  const g = lerp(lower.g, upper.g, t);
-  const b = lerp(lower.b, upper.b, t);
-
-  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  return PROXIMITY_TIERS[PROXIMITY_TIERS.length - 1]!.color;
 }
 
 /** Formats distance cleanly in kilometers or miles (e.g., 1,240 km or 770 mi). */
@@ -203,18 +192,19 @@ export function formatDistance(
   return `${Math.round(value).toLocaleString('en-US')} ${unit}`;
 }
 
-/** Returns a short qualitative proximity label. */
+/** Returns a short qualitative proximity label matching PROXIMITY_TIERS. */
 export function proximityLabel(
   distanceKm: number,
   isCorrect: boolean,
   isBordering: boolean,
 ): string {
   if (isCorrect) return 'Found it!';
-  if (isBordering) return 'Bordering!';
-  if (distanceKm < 600) return 'Scorching';
-  if (distanceKm < 1500) return 'Very close';
-  if (distanceKm < 3200) return 'Warm';
-  if (distanceKm < 6000) return 'Cool';
-  if (distanceKm < 9500) return 'Cold';
+  if (isBordering || distanceKm === 0) return 'Bordering!';
+  if (distanceKm <= 250) return 'Ultra close';
+  if (distanceKm <= 600) return 'Very close';
+  if (distanceKm <= 1200) return 'Close';
+  if (distanceKm <= 2500) return 'Warm';
+  if (distanceKm <= 5000) return 'Cool';
+  if (distanceKm <= 9000) return 'Cold';
   return 'Freezing';
 }
