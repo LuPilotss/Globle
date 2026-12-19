@@ -4,6 +4,7 @@ import {
   bearingToDirection,
   calculateBearingDeg,
   calculateCountryDistanceKm,
+  destinationPoint,
   directionArrow,
   directionLabel,
   distanceToColor,
@@ -11,6 +12,7 @@ import {
   formatDistance,
   haversineDistanceKm,
   proximityLabel,
+  shadeHexColor,
 } from './geo';
 
 describe('worldAtlas & countryMetadata', () => {
@@ -107,5 +109,31 @@ describe('geo calculations', () => {
     expect(proximityLabel(3500, false, false)).toBe('Cool');
     expect(proximityLabel(7000, false, false)).toBe('Cold');
     expect(proximityLabel(12000, false, false)).toBe('Freezing');
+  });
+
+  it('computes spherical destination points along a given bearing', () => {
+    const north = destinationPoint([10, 40], 0, 500);
+    expect(north[0]).toBeCloseTo(10, 1);
+    expect(north[1]).toBeGreaterThan(44);
+
+    const east = destinationPoint([0, 0], 90, 500);
+    expect(east[0]).toBeGreaterThan(4);
+    expect(east[1]).toBeCloseTo(0, 1);
+  });
+
+  it('shades hex colors lighter or darker accurately', () => {
+    expect(shadeHexColor('#808080', 0)).toBe('#808080');
+    expect(shadeHexColor('#000000', 1)).toBe('#ffffff');
+    expect(shadeHexColor('#ffffff', -1)).toBe('#000000');
+
+    const base = '#f97316';
+    const lighter = shadeHexColor(base, 0.45);
+    const darker = shadeHexColor(base, -0.35);
+    expect(parseInt(lighter.slice(3, 5), 16)).toBeGreaterThan(
+      parseInt(base.slice(3, 5), 16),
+    );
+    expect(parseInt(darker.slice(1, 3), 16)).toBeLessThan(
+      parseInt(base.slice(1, 3), 16),
+    );
   });
 });
