@@ -9,12 +9,12 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { FlagBadge } from './components/FlagBadge';
 import { GuessInput } from './components/GuessInput';
 import { GuessList } from './components/GuessList';
 import { Globe } from './components/Globe';
 import { HintPanel } from './components/HintPanel';
 import { StatsModal } from './components/StatsModal';
-import { iso2ToFlagEmoji } from './data/countryMetadata';
 import { loadWorldData } from './data/worldAtlas';
 import { createGameSnapshot, evaluateGuess } from './lib/game';
 import {
@@ -195,9 +195,11 @@ export default function App() {
                 aria-live="polite"
               >
                 <div className="round-banner-info">
-                  <span className="round-flag" aria-hidden="true">
-                    {iso2ToFlagEmoji(game.target.iso2)}
-                  </span>
+                  <FlagBadge
+                    iso2={game.target.iso2}
+                    countryName={game.target.name}
+                    size="lg"
+                  />
                   <div>
                     <strong>
                       {game.status === 'won' ? (
