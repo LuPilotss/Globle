@@ -12,6 +12,7 @@ import type {
   DistanceUnit,
   GuessRecord,
 } from '../types/game';
+import { FlagBadge } from './FlagBadge';
 
 interface GuessListProps {
   guesses: GuessRecord[];
@@ -86,6 +87,11 @@ export function GuessList({
                     className="guess-swatch"
                     style={{ backgroundColor: guess.color }}
                     aria-hidden="true"
+                  />
+                  <FlagBadge
+                    iso2={guess.country.iso2}
+                    countryName={guess.country.name}
+                    size="sm"
                   />
                   <span className="guess-row-main">
                     <span className="guess-country-name">
