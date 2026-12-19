@@ -1,5 +1,22 @@
 import '@testing-library/jest-dom/vitest';
 
+// Avoid noisy jsdom "Not implemented: getContext" logs during Canvas component tests.
+if (typeof HTMLCanvasElement !== 'undefined') {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    value: () => null,
+    configurable: true,
+  });
+}
+
+// Mock ResizeObserver for jsdom tests (Globe uses it for responsive sizing).
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 // Node 26 warns/omits a usable localStorage in jsdom unless polyfilled when --localstorage-file is unset.
 if (
   typeof window !== 'undefined' &&
