@@ -640,7 +640,6 @@ export default function App() {
             theme={activeTheme}
             distanceUnit={settings.distanceUnit}
             autoRotate={settings.autoRotate}
-            directionalShading={settings.directionalShading}
           />
 
           <div className="heat-legend" aria-label="Proximity color legend">

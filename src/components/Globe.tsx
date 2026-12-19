@@ -35,8 +35,6 @@ interface GlobeProps {
   distanceUnit: DistanceUnit;
   /** Gently auto-rotates the globe before the first guess. */
   autoRotate: boolean;
-  /** Experimental: shades guessed countries lighter away from target and darker toward target. */
-  directionalShading?: boolean;
 }
 
 const MIN_SCALE_FACTOR = 0.85;
@@ -65,7 +63,6 @@ export function Globe({
   theme,
   distanceUnit,
   autoRotate,
-  directionalShading = false,
 }: GlobeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -261,14 +258,14 @@ export function Globe({
         }
       }
 
-      // Guessed countries colored by distinct proximity tier (+ optional experimental directional shadow)
-      const boundsPath = directionalShading ? geoPath(projection) : null;
+      // Guessed countries colored by distinct proximity tier with directional shadow toward target
+      const boundsPath = geoPath(projection);
       for (const guess of guesses) {
         ctx.beginPath();
         path(guess.country.feature);
 
         let fillStyle: string | CanvasGradient = guess.color;
-        if (directionalShading && boundsPath && !guess.isCorrect) {
+        if (!guess.isCorrect) {
           const pFrom = projection(guess.country.centroid);
           const pTo = projection(
             destinationPoint(guess.country.centroid, guess.bearingDeg, 350),
@@ -368,7 +365,6 @@ export function Globe({
     allLandFeatures,
     allowClickGuess,
     countriesById,
-    directionalShading,
     focusCountry,
     graticule,
     guessById,

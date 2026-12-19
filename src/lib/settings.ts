@@ -101,7 +101,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   distanceUnit: 'km',
   soundEnabled: true,
   autoRotate: true,
-  directionalShading: true,
 };
 
 export function isValidTheme(value: unknown): value is ThemeId {
@@ -130,10 +129,6 @@ export function loadSettings(): AppSettings {
         typeof parsed.autoRotate === 'boolean'
           ? parsed.autoRotate
           : DEFAULT_SETTINGS.autoRotate,
-      directionalShading:
-        typeof parsed.directionalShading === 'boolean'
-          ? parsed.directionalShading
-          : DEFAULT_SETTINGS.directionalShading,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
