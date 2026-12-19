@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Search } from 'lucide-react';
 import { searchCountries } from '../lib/game';
 import type { CountryFeature } from '../types/game';
+import { FlagBadge } from './FlagBadge';
 
 interface GuessInputProps {
   countries: CountryFeature[];
@@ -129,7 +130,14 @@ export function GuessInput({
                 submitCountry(country);
               }}
             >
-              <span className="suggestion-name">{country.name}</span>
+              <span className="suggestion-main">
+                <FlagBadge
+                  iso2={country.iso2}
+                  countryName={country.name}
+                  size="sm"
+                />
+                <span className="suggestion-name">{country.name}</span>
+              </span>
               <span className="suggestion-continent">{country.continent}</span>
             </li>
           ))}

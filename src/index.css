@@ -757,6 +757,13 @@ input {
   background: var(--surface-hover);
 }
 
+.suggestion-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
 .suggestion-name {
   font-weight: 700;
 }

@@ -40,10 +40,14 @@ describe('Globle App', () => {
 
     const input = screen.getByLabelText(/guess a country/i);
     await user.type(input, 'Italy');
-    await user.click(screen.getByRole('option', { name: /italy/i }));
+    const option = screen.getByRole('option', { name: /italy/i });
+    expect(option.querySelector('.fi-it')).toBeInTheDocument();
+    await user.click(option);
 
-    expect(screen.getByRole('region', { name: /your guesses/i })).toHaveTextContent(/Italy/);
-    expect(screen.getByRole('region', { name: /your guesses/i })).toHaveTextContent(/Guesses \(1\)/);
+    const guessesRegion = screen.getByRole('region', { name: /your guesses/i });
+    expect(guessesRegion).toHaveTextContent(/Italy/);
+    expect(guessesRegion).toHaveTextContent(/Guesses \(1\)/);
+    expect(guessesRegion.querySelector('.fi-it')).toBeInTheDocument();
   });
 
   it('switches difficulty to Hard before streak starts and shows -120 pts hint cost', async () => {
