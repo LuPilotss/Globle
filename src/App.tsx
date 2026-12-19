@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
+  Check,
   Compass,
   Flag,
   HelpCircle,
@@ -8,10 +9,12 @@ import {
   Play,
   RefreshCw,
   Settings,
+  Share2,
   Sparkles,
   Trophy,
   X,
 } from 'lucide-react';
+import { Confetti } from './components/Confetti';
 import { DifficultyBar } from './components/DifficultyBar';
 import { FlagBadge } from './components/FlagBadge';
 import { Globe } from './components/Globe';
@@ -36,6 +39,13 @@ import {
   proximityLabel,
 } from './lib/geo';
 import { loadSettings, saveSettings, THEMES } from './lib/settings';
+import { buildShareText } from './lib/share';
+import {
+  playGuessSound,
+  playHintSound,
+  playLoseSound,
+  playWinSound,
+} from './lib/sound';
 import {
   createEmptyStats,
   loadDifficulty,
@@ -73,6 +83,7 @@ export default function App() {
   const [showStats, setShowStats] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   // Apply selected visual theme globally on <html> so CSS variables & backdrops update smoothly.
   useEffect(() => {
@@ -137,6 +148,7 @@ export default function App() {
     setFocusCountry(record.isCorrect ? country : outOfGuesses ? game.target : country);
 
     if (record.isCorrect) {
+      playWinSound(settings.soundEnabled);
       const breakdown = calculateScoreBreakdown(
         game.difficulty,
         nextGuesses.length,
@@ -160,6 +172,7 @@ export default function App() {
         return updated;
       });
     } else if (outOfGuesses) {
+      playLoseSound(settings.soundEnabled);
       setGame((prev) => ({
         ...prev,
         guesses: nextGuesses,
@@ -173,6 +186,7 @@ export default function App() {
         return updated;
       });
     } else {
+      playGuessSound(record.heat, settings.soundEnabled);
       setGame((prev) => ({
         ...prev,
         guesses: nextGuesses,
@@ -184,6 +198,7 @@ export default function App() {
 
   const handleRevealHint = () => {
     if (isRoundOver) return;
+    playHintSound(settings.soundEnabled);
     setGame((prev) => ({
       ...prev,
       hintsRevealed: Math.min(5, prev.hintsRevealed + 1),
@@ -192,6 +207,7 @@ export default function App() {
 
   const handleGiveUp = () => {
     if (isRoundOver) return;
+    playLoseSound(settings.soundEnabled);
     setGame((prev) => ({
       ...prev,
       status: 'lost',
@@ -215,6 +231,18 @@ export default function App() {
     saveLastTargetId(next.target.id);
     setGame(next);
     setFocusCountry(null);
+    setCopiedShare(false);
+  };
+
+  const handleShare = async () => {
+    const text = buildShareText(game);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 2200);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts.
+    }
   };
 
   const handleResetStats = () => {
@@ -225,6 +253,10 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <Confetti
+        active={game.status === 'won'}
+        seedKey={`${game.target.id}-${game.guesses.length}`}
+      />
       <header className="topbar">
         <div className="brand">
           <span className="brand-dot" aria-hidden="true" />
@@ -389,14 +421,24 @@ export default function App() {
                     </span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="primary-btn"
-                  onClick={handleNewGame}
-                >
-                  <Play size={15} />
-                  <span>Play again</span>
-                </button>
+                <div className="round-banner-actions">
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => void handleShare()}
+                  >
+                    {copiedShare ? <Check size={15} /> : <Share2 size={15} />}
+                    <span>{copiedShare ? 'Copied!' : 'Share'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-btn"
+                    onClick={handleNewGame}
+                  >
+                    <Play size={15} />
+                    <span>Play again</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
