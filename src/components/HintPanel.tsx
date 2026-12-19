@@ -1,10 +1,12 @@
 import { Lightbulb } from 'lucide-react';
+import { DIFFICULTIES } from '../lib/difficulty';
 import { buildHints } from '../lib/game';
-import type { CountryFeature } from '../types/game';
+import type { CountryFeature, DifficultyId } from '../types/game';
 import { FlagBadge } from './FlagBadge';
 
 interface HintPanelProps {
   target: CountryFeature;
+  difficulty: DifficultyId;
   hintsRevealed: number;
   disabled: boolean;
   onRevealHint: () => void;
@@ -12,6 +14,7 @@ interface HintPanelProps {
 
 export function HintPanel({
   target,
+  difficulty,
   hintsRevealed,
   disabled,
   onRevealHint,
@@ -19,6 +22,7 @@ export function HintPanel({
   const hints = buildHints(target);
   const visibleHints = hints.slice(0, hintsRevealed);
   const hasMore = hintsRevealed < hints.length;
+  const penalty = DIFFICULTIES[difficulty].hintPenalty;
 
   return (
     <section className="panel-card" aria-label="Hints">
@@ -60,14 +64,19 @@ export function HintPanel({
       {hasMore && !disabled && (
         <button
           type="button"
-          className="secondary-btn full-width"
+          className="secondary-btn full-width hint-action-btn"
           onClick={onRevealHint}
         >
-          <Lightbulb size={15} />
-          <span>
-            {hintsRevealed === 0
-              ? 'Get first hint'
-              : `Reveal ${hints[hintsRevealed]!.label.toLowerCase()}`}
+          <span className="hint-btn-left">
+            <Lightbulb size={15} />
+            <span>
+              {hintsRevealed === 0
+                ? 'Get first hint'
+                : `Reveal ${hints[hintsRevealed]!.label.toLowerCase()}`}
+            </span>
+          </span>
+          <span className={`hint-cost${difficulty === 'hard' ? ' hard' : ''}`}>
+            -{penalty} pts
           </span>
         </button>
       )}

@@ -7,14 +7,25 @@ import {
   formatDistance,
   proximityLabel,
 } from '../lib/geo';
-import type { CountryFeature, GuessRecord } from '../types/game';
+import type {
+  CountryFeature,
+  DistanceUnit,
+  GuessRecord,
+} from '../types/game';
 
 interface GuessListProps {
   guesses: GuessRecord[];
+  distanceUnit: DistanceUnit;
   onFocusCountry: (country: CountryFeature) => void;
+  placeholder?: string;
 }
 
-export function GuessList({ guesses, onFocusCountry }: GuessListProps) {
+export function GuessList({
+  guesses,
+  distanceUnit,
+  onFocusCountry,
+  placeholder,
+}: GuessListProps) {
   const [sortMode, setSortMode] = useState<'closest' | 'recent'>('closest');
 
   const ordered =
@@ -53,7 +64,8 @@ export function GuessList({ guesses, onFocusCountry }: GuessListProps) {
 
       {ordered.length === 0 ? (
         <p className="panel-empty">
-          Type a country name or click directly on the globe to begin.
+          {placeholder ??
+            'Type a country name or click directly on the globe to begin.'}
         </p>
       ) : (
         <ul className="guess-list">
@@ -88,8 +100,8 @@ export function GuessList({ guesses, onFocusCountry }: GuessListProps) {
                       <>
                         <span className="guess-distance">
                           {guess.isBordering
-                            ? '0 km'
-                            : formatDistance(guess.distanceKm)}
+                            ? `0 ${distanceUnit}`
+                            : formatDistance(guess.distanceKm, distanceUnit)}
                         </span>
                         <span
                           className="guess-direction"

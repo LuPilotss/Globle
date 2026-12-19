@@ -1,21 +1,33 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Compass,
   Flag,
   HelpCircle,
+  Lock,
   Play,
   RefreshCw,
+  Settings,
   Sparkles,
+  Trophy,
   X,
 } from 'lucide-react';
+import { DifficultyBar } from './components/DifficultyBar';
 import { FlagBadge } from './components/FlagBadge';
+import { Globe } from './components/Globe';
 import { GuessInput } from './components/GuessInput';
 import { GuessList } from './components/GuessList';
-import { Globe } from './components/Globe';
 import { HintPanel } from './components/HintPanel';
+import { SettingsModal } from './components/SettingsModal';
 import { StatsModal } from './components/StatsModal';
 import { loadWorldData } from './data/worldAtlas';
+import {
+  calculatePotentialScore,
+  calculateScoreBreakdown,
+  canChangeDifficulty,
+  DIFFICULTIES,
+  getRemainingGuesses,
+} from './lib/difficulty';
 import { createGameSnapshot, evaluateGuess } from './lib/game';
 import {
   directionArrow,
@@ -23,30 +35,62 @@ import {
   formatDistance,
   proximityLabel,
 } from './lib/geo';
+import { loadSettings, saveSettings, THEMES } from './lib/settings';
 import {
+  createEmptyStats,
+  loadDifficulty,
   loadLastTargetId,
   loadStats,
-  recordGiveUp,
+  recordLoss,
   recordWin,
+  saveDifficulty,
   saveLastTargetId,
   saveStats,
 } from './lib/storage';
-import type { CountryFeature, GameSnapshot, GameStats } from './types/game';
+import type {
+  AppSettings,
+  CountryFeature,
+  DifficultyId,
+  GameSnapshot,
+  GameStats,
+} from './types/game';
 
 export default function App() {
   const world = useMemo(() => loadWorldData(), []);
 
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [stats, setStats] = useState<GameStats>(() => loadStats());
+
   const [game, setGame] = useState<GameSnapshot>(() => {
+    const savedDiff = loadDifficulty();
     const previousId = loadLastTargetId();
-    const initial = createGameSnapshot(world.countries, 'easy', previousId);
+    const initial = createGameSnapshot(world.countries, savedDiff, previousId);
     saveLastTargetId(initial.target.id);
     return initial;
   });
 
-  const [stats, setStats] = useState<GameStats>(() => loadStats());
   const [focusCountry, setFocusCountry] = useState<CountryFeature | null>(null);
   const [showStats, setShowStats] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+
+  // Apply selected visual theme globally on <html> so CSS variables & backdrops update smoothly.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', settings.theme);
+  }, [settings.theme]);
+
+  const activeTheme = THEMES[settings.theme];
+  const diffConfig = DIFFICULTIES[game.difficulty];
+  const canSwitchDifficulty = canChangeDifficulty(stats);
+  const remainingGuesses = getRemainingGuesses(
+    game.difficulty,
+    game.guesses.length,
+  );
+  const potentialScore = calculatePotentialScore(
+    game.difficulty,
+    game.guesses.length,
+    game.hintsRevealed,
+  );
 
   const guessedIds = useMemo(
     () => new Set(game.guesses.map((g) => g.country.id)),
@@ -54,7 +98,28 @@ export default function App() {
   );
 
   const latestGuess = game.guesses[game.guesses.length - 1] ?? null;
-  const isRoundOver = game.status === 'won' || game.gaveUp;
+  const isRoundOver = game.status === 'won' || game.status === 'lost';
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  };
+
+  const handleSelectDifficulty = (nextDiff: DifficultyId) => {
+    if (!canSwitchDifficulty || nextDiff === game.difficulty) return;
+    saveDifficulty(nextDiff);
+    const next = createGameSnapshot(
+      world.countries,
+      nextDiff,
+      game.target.id,
+    );
+    saveLastTargetId(next.target.id);
+    setGame(next);
+    setFocusCountry(null);
+  };
 
   const handleGuess = (country: CountryFeature) => {
     if (isRoundOver || guessedIds.has(country.id)) return;
@@ -65,21 +130,55 @@ export default function App() {
       game.guesses.length + 1,
     );
     const nextGuesses = [...game.guesses, record];
+    const maxGuesses = DIFFICULTIES[game.difficulty].maxGuesses;
+    const outOfGuesses =
+      !record.isCorrect && maxGuesses !== null && nextGuesses.length >= maxGuesses;
 
-    setFocusCountry(country);
-    setGame((prev) => ({
-      ...prev,
-      guesses: nextGuesses,
-      status: record.isCorrect ? 'won' : 'playing',
-      lastGuessedId: country.id,
-    }));
+    setFocusCountry(record.isCorrect ? country : outOfGuesses ? game.target : country);
 
     if (record.isCorrect) {
+      const breakdown = calculateScoreBreakdown(
+        game.difficulty,
+        nextGuesses.length,
+        game.hintsRevealed,
+      );
+      setGame((prev) => ({
+        ...prev,
+        guesses: nextGuesses,
+        status: 'won',
+        lastGuessedId: country.id,
+        roundScore: breakdown.finalScore,
+      }));
       setStats((prev) => {
-        const updated = recordWin(prev, nextGuesses.length);
+        const updated = recordWin(
+          prev,
+          nextGuesses.length,
+          breakdown.finalScore,
+          game.difficulty,
+        );
         saveStats(updated);
         return updated;
       });
+    } else if (outOfGuesses) {
+      setGame((prev) => ({
+        ...prev,
+        guesses: nextGuesses,
+        status: 'lost',
+        lastGuessedId: country.id,
+        roundScore: 0,
+      }));
+      setStats((prev) => {
+        const updated = recordLoss(prev);
+        saveStats(updated);
+        return updated;
+      });
+    } else {
+      setGame((prev) => ({
+        ...prev,
+        guesses: nextGuesses,
+        status: 'playing',
+        lastGuessedId: country.id,
+      }));
     }
   };
 
@@ -95,21 +194,33 @@ export default function App() {
     if (isRoundOver) return;
     setGame((prev) => ({
       ...prev,
+      status: 'lost',
       gaveUp: true,
+      roundScore: 0,
     }));
     setFocusCountry(game.target);
     setStats((prev) => {
-      const updated = recordGiveUp(prev);
+      const updated = recordLoss(prev);
       saveStats(updated);
       return updated;
     });
   };
 
   const handleNewGame = () => {
-    const next = createGameSnapshot(world.countries, game.difficulty, game.target.id);
+    const next = createGameSnapshot(
+      world.countries,
+      game.difficulty,
+      game.target.id,
+    );
     saveLastTargetId(next.target.id);
     setGame(next);
     setFocusCountry(null);
+  };
+
+  const handleResetStats = () => {
+    const empty = createEmptyStats();
+    saveStats(empty);
+    setStats(empty);
   };
 
   return (
@@ -118,7 +229,40 @@ export default function App() {
         <div className="brand">
           <span className="brand-dot" aria-hidden="true" />
           <h1>Globle</h1>
-          <span className="brand-tag">Unlimited</span>
+          <span
+            className="diff-header-pill"
+            style={{
+              backgroundColor: `${diffConfig.accent}1f`,
+              borderColor: `${diffConfig.accent}55`,
+              color: diffConfig.accent,
+            }}
+          >
+            {!canSwitchDifficulty && <Lock size={11} aria-hidden="true" />}
+            {diffConfig.label}
+          </span>
+        </div>
+
+        <div className="topbar-hud" aria-label="Round metrics">
+          <span className="hud-chip hud-score" title="Total score">
+            <Trophy size={13} aria-hidden="true" />
+            <span>{stats.totalScore.toLocaleString('en-US')} pts</span>
+          </span>
+          {remainingGuesses !== null && !isRoundOver && (
+            <span
+              className={`hud-chip${remainingGuesses <= 2 ? ' hud-urgent' : ''}`}
+              title="Guesses remaining"
+            >
+              {remainingGuesses} left
+            </span>
+          )}
+          {!isRoundOver && (
+            <span
+              className="hud-chip hud-potential"
+              title="Score if solved on your next guess"
+            >
+              +{potentialScore}
+            </span>
+          )}
         </div>
 
         <div className="topbar-actions">
@@ -129,7 +273,7 @@ export default function App() {
             onClick={() => setShowHelp(true)}
           >
             <HelpCircle size={17} />
-            <span className="btn-label">How to play</span>
+            <span className="btn-label">Help</span>
           </button>
           <button
             type="button"
@@ -139,6 +283,15 @@ export default function App() {
           >
             <BarChart3 size={17} />
             <span className="btn-label">Stats</span>
+          </button>
+          <button
+            type="button"
+            className="ghost-btn"
+            aria-label="Open settings"
+            onClick={() => setShowSettings(true)}
+          >
+            <Settings size={17} />
+            <span className="btn-label">Settings</span>
           </button>
           <button
             type="button"
@@ -160,7 +313,7 @@ export default function App() {
                 className="latest-banner"
                 role="status"
                 aria-live="polite"
-                style={{ borderColor: latestGuess.color }}
+                style={{ borderLeftColor: latestGuess.color }}
               >
                 <span
                   className="latest-swatch"
@@ -170,9 +323,14 @@ export default function App() {
                   <strong>{latestGuess.country.name}</strong>
                   <span>
                     {latestGuess.isBordering
-                      ? 'Bordering! 0 km away'
-                      : `${formatDistance(latestGuess.distanceKm)} away`}{' '}
-                    · {proximityLabel(latestGuess.distanceKm, false, latestGuess.isBordering)}
+                      ? `Bordering! 0 ${settings.distanceUnit} away`
+                      : `${formatDistance(latestGuess.distanceKm, settings.distanceUnit)} away`}{' '}
+                    ·{' '}
+                    {proximityLabel(
+                      latestGuess.distanceKm,
+                      false,
+                      latestGuess.isBordering,
+                    )}
                   </span>
                 </div>
                 <div
@@ -185,6 +343,17 @@ export default function App() {
                   </span>
                   <span>{latestGuess.direction}</span>
                 </div>
+              </div>
+            )}
+
+            {!latestGuess && !isRoundOver && (
+              <div className="welcome-pill">
+                <Sparkles size={14} aria-hidden="true" />
+                <span>
+                  {diffConfig.allowGlobeClick
+                    ? 'Easy mode · Click the globe or type a country!'
+                    : `${diffConfig.label} mode · Type a country name (${diffConfig.maxGuesses} tries max)`}
+                </span>
               </div>
             )}
 
@@ -207,14 +376,16 @@ export default function App() {
                           <Sparkles size={14} aria-hidden="true" /> Found{' '}
                           {game.target.name}!
                         </>
-                      ) : (
+                      ) : game.gaveUp ? (
                         <>It was {game.target.name}</>
+                      ) : (
+                        <>Out of tries! It was {game.target.name}</>
                       )}
                     </strong>
                     <span>
                       {game.status === 'won'
-                        ? `Solved in ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} · Capital: ${game.target.capital}`
-                        : `Capital: ${game.target.capital} · ${game.target.continent}`}
+                        ? `+${game.roundScore ?? 0} pts · ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} · Capital: ${game.target.capital}`
+                        : `Streak reset · Capital: ${game.target.capital} · Switch difficulty in Settings or below`}
                     </span>
                   </div>
                 </div>
@@ -235,9 +406,12 @@ export default function App() {
             countries={world.countries}
             guesses={game.guesses}
             focusCountry={focusCountry}
-            revealedTargetId={game.gaveUp ? game.target.id : null}
+            revealedTargetId={game.status === 'lost' ? game.target.id : null}
             onSelectCountry={handleGuess}
-            interactive={!isRoundOver}
+            allowClickGuess={!isRoundOver && diffConfig.allowGlobeClick}
+            theme={activeTheme}
+            distanceUnit={settings.distanceUnit}
+            autoRotate={settings.autoRotate}
           />
 
           <div className="heat-legend" aria-label="Proximity color legend">
@@ -248,6 +422,15 @@ export default function App() {
         </section>
 
         <aside className="side-panel">
+          {canSwitchDifficulty && (game.guesses.length === 0 || game.status === 'lost') && (
+            <DifficultyBar
+              difficulty={game.difficulty}
+              canChange={canSwitchDifficulty}
+              currentStreak={stats.currentStreak}
+              onSelect={handleSelectDifficulty}
+            />
+          )}
+
           <GuessInput
             countries={world.countries}
             guessedIds={guessedIds}
@@ -257,11 +440,18 @@ export default function App() {
 
           <GuessList
             guesses={game.guesses}
+            distanceUnit={settings.distanceUnit}
             onFocusCountry={(country) => setFocusCountry(country)}
+            placeholder={
+              diffConfig.allowGlobeClick
+                ? 'Type a country name or click directly on the globe to begin.'
+                : `Type a country name to begin (${diffConfig.maxGuesses} tries max — globe clicking is disabled in ${diffConfig.label} mode).`
+            }
           />
 
           <HintPanel
             target={game.target}
+            difficulty={game.difficulty}
             hintsRevealed={game.hintsRevealed}
             disabled={isRoundOver}
             onRevealHint={handleRevealHint}
@@ -282,6 +472,19 @@ export default function App() {
 
       {showStats && (
         <StatsModal stats={stats} onClose={() => setShowStats(false)} />
+      )}
+
+      {showSettings && (
+        <SettingsModal
+          settings={settings}
+          difficulty={game.difficulty}
+          canChangeDifficulty={canSwitchDifficulty}
+          currentStreak={stats.currentStreak}
+          onUpdateSettings={handleUpdateSettings}
+          onSelectDifficulty={handleSelectDifficulty}
+          onResetStats={handleResetStats}
+          onClose={() => setShowSettings(false)}
+        />
       )}
 
       {showHelp && (
@@ -306,25 +509,25 @@ export default function App() {
             </div>
             <ul className="help-list">
               <li>
-                <strong>Guess the mystery country</strong> — type any name or
-                click directly on the 3D globe. You have unlimited tries.
+                <strong>Easy</strong> — Click directly on the globe or type
+                names, unlimited tries, low score (100 base).
               </li>
               <li>
-                <strong>Color = proximity</strong> — light pale countries are
-                far away; deep crimson countries are right next door.
+                <strong>Medium</strong> — Type country names only (no globe
+                clicking), max 8 tries, solid score (450 base).
               </li>
               <li>
-                <strong>Distance &amp; direction</strong> — every guess shows
-                how many km off you are (border-to-border) and which compass
-                direction to head.
+                <strong>Hard</strong> — Type names only, max 6 tries, heavy
+                hint penalties (-120 pts each), huge score (1,000 base)!
               </li>
               <li>
-                <strong>Progressive hints</strong> — reveal continent, region,
-                first letter, capital, and flag anytime you need a nudge.
+                <strong>Streak Lock</strong> — Pick your mode at the start or
+                after losing a streak. No switching mid-streak!
               </li>
               <li>
-                <strong>Endless play</strong> — every reload and every{' '}
-                <em>Play again</em> picks a brand-new country.
+                <strong>Color &amp; Compass</strong> — Pale yellow is far,
+                deep crimson is right next door. Follow the distance &amp;
+                compass arrow to zero in.
               </li>
             </ul>
           </div>
