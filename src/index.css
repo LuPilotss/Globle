@@ -1282,6 +1282,12 @@ input {
   gap: 6px;
 }
 
+.modal-actions-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 /* Stats */
 .stats-grid {
   display: grid;
