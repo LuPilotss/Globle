@@ -1,6 +1,7 @@
 import { Lightbulb } from 'lucide-react';
 import { buildHints } from '../lib/game';
 import type { CountryFeature } from '../types/game';
+import { FlagBadge } from './FlagBadge';
 
 interface HintPanelProps {
   target: CountryFeature;
@@ -36,10 +37,16 @@ export function HintPanel({
           {visibleHints.map((hint) => (
             <li key={hint.id} className="hint-item">
               <span className="hint-label">{hint.label}</span>
-              <span
-                className={`hint-value${hint.id === 'flag' ? ' hint-flag' : ''}`}
-              >
-                {hint.value}
+              <span className="hint-value">
+                {hint.id === 'flag' ? (
+                  <FlagBadge
+                    iso2={target.iso2}
+                    countryName="mystery country"
+                    size="md"
+                  />
+                ) : (
+                  hint.value
+                )}
               </span>
             </li>
           ))}
