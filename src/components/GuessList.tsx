@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import { ArrowDownWideNarrow, Clock } from 'lucide-react';
+import { sortGuessesByProximity } from '../lib/game';
+import {
+  directionArrow,
+  directionLabel,
+  formatDistance,
+  proximityLabel,
+} from '../lib/geo';
+import type { CountryFeature, GuessRecord } from '../types/game';
+
+interface GuessListProps {
+  guesses: GuessRecord[];
+  onFocusCountry: (country: CountryFeature) => void;
+}
+
+export function GuessList({ guesses, onFocusCountry }: GuessListProps) {
+  const [sortMode, setSortMode] = useState<'closest' | 'recent'>('closest');
+
+  const ordered =
+    sortMode === 'closest'
+      ? sortGuessesByProximity(guesses)
+      : [...guesses].reverse();
+
+  return (
+    <section className="panel-card guess-list-card" aria-label="Your guesses">
+      <div className="panel-header">
+        <h2 className="panel-title">Guesses ({guesses.length})</h2>
+        {guesses.length > 1 && (
+          <button
+            type="button"
+            className="text-toggle-btn"
+            onClick={() =>
+              setSortMode((prev) =>
+                prev === 'closest' ? 'recent' : 'closest',
+              )
+            }
+          >
+            {sortMode === 'closest' ? (
+              <>
+                <ArrowDownWideNarrow size={14} />
+                <span>Closest</span>
+              </>
+            ) : (
+              <>
+                <Clock size={14} />
+                <span>Recent</span>
+              </>
+            )}
+          </button>
+        )}
+      </div>
+
+      {ordered.length === 0 ? (
+        <p className="panel-empty">
+          Type a country name or click directly on the globe to begin.
+        </p>
+      ) : (
+        <ul className="guess-list">
+          {ordered.map((guess) => {
+            const label = proximityLabel(
+              guess.distanceKm,
+              guess.isCorrect,
+              guess.isBordering,
+            );
+            return (
+              <li key={guess.country.id}>
+                <button
+                  type="button"
+                  className={`guess-row${guess.isCorrect ? ' guess-row-correct' : ''}`}
+                  onClick={() => onFocusCountry(guess.country)}
+                >
+                  <span
+                    className="guess-swatch"
+                    style={{ backgroundColor: guess.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="guess-row-main">
+                    <span className="guess-country-name">
+                      {guess.country.name}
+                    </span>
+                    <span className="guess-proximity-tag">{label}</span>
+                  </span>
+                  <span className="guess-row-meta">
+                    {guess.isCorrect ? (
+                      <span className="guess-win-badge">Exact</span>
+                    ) : (
+                      <>
+                        <span className="guess-distance">
+                          {guess.isBordering
+                            ? '0 km'
+                            : formatDistance(guess.distanceKm)}
+                        </span>
+                        <span
+                          className="guess-direction"
+                          title={`Head ${directionLabel(guess.direction)}`}
+                          aria-label={`Direction ${directionLabel(guess.direction)}`}
+                        >
+                          <span className="dir-arrow">
+                            {directionArrow(guess.direction)}
+                          </span>
+                          <span>{guess.direction}</span>
+                        </span>
+                      </>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
