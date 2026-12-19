@@ -2,7 +2,7 @@ import { geoCentroid } from 'd3-geo';
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
 import { feature as topojsonFeature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
-import worldAtlasRaw from 'world-atlas/countries-110m.json';
+import worldAtlasRaw from 'world-atlas/countries-50m.json';
 import type { CountryFeature } from '../types/game';
 import { COUNTRY_METADATA_BY_ID } from './countryMetadata';
 
@@ -10,7 +10,7 @@ interface RawCountryProps {
   name?: string;
 }
 
-const MAX_BORDER_POINTS = 140;
+const MAX_BORDER_POINTS = 220;
 
 /** Extracts evenly sampled outer-ring coordinates for fast accurate border-to-border distance. */
 function extractBorderPoints(geometry: Geometry): Array<[number, number]> {
