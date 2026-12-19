@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   geoContains,
+  geoDistance,
   geoGraticule10,
   geoOrthographic,
   geoPath,
@@ -85,6 +86,8 @@ export function Globe({
   const userInteractedRef = useRef(false);
   const drawRef = useRef<() => void>(() => {});
   const hoveredIdRef = useRef<string | null>(null);
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const focusPulseRef = useRef(0);
 
   const guessById = useMemo(() => {
@@ -92,6 +95,27 @@ export function Globe({
     for (const g of guesses) map.set(g.country.id, g);
     return map;
   }, [guesses]);
+
+  const countriesById = useMemo(() => {
+    const map = new Map<string, CountryFeature>();
+    for (const c of countries) map.set(c.id, c);
+    return map;
+  }, [countries]);
+
+  // Pre-compute spherical bounding radius (radians) for fast O(1) hit-test rejection.
+  const countryBounds = useMemo(() => {
+    return countries.map((country) => {
+      let maxRad = 0;
+      for (const pt of country.borderPoints) {
+        const d = geoDistance(country.centroid, pt);
+        if (d > maxRad) maxRad = d;
+      }
+      return {
+        country,
+        maxRad: maxRad + 0.03,
+      };
+    });
+  }, [countries]);
 
   const graticule = useMemo(() => geoGraticule10(), []);
 
@@ -215,12 +239,10 @@ export function Globe({
       ctx.lineWidth = 0.6;
       ctx.stroke();
 
-      // Hover highlight on unguessed country (subtle in click mode, gentle outline otherwise)
-      if (hoveredIdRef.current && !guessById.has(hoveredIdRef.current)) {
-        const hoveredCountry = countries.find(
-          (c) => c.id === hoveredIdRef.current,
-        );
-        if (hoveredCountry && allowClickGuess) {
+      // Hover highlight on unguessed country (only in Easy click mode)
+      if (allowClickGuess && hoveredIdRef.current && !guessById.has(hoveredIdRef.current)) {
+        const hoveredCountry = countriesById.get(hoveredIdRef.current);
+        if (hoveredCountry) {
           ctx.beginPath();
           path(hoveredCountry.feature);
           ctx.fillStyle = palette.landHoverFill;
@@ -231,7 +253,7 @@ export function Globe({
         }
       }
 
-      // Guessed countries colored by geodesic proximity heat
+      // Guessed countries colored by distinct proximity tier
       for (const guess of guesses) {
         ctx.beginPath();
         path(guess.country.feature);
@@ -239,16 +261,16 @@ export function Globe({
         ctx.fill();
         ctx.strokeStyle = guess.isCorrect
           ? palette.correctStroke
-          : guess.heat > 0.65
-            ? 'rgba(255, 241, 242, 0.92)'
-            : 'rgba(15, 23, 42, 0.65)';
-        ctx.lineWidth = guess.isCorrect ? 2 : 1;
+          : guess.isBordering
+            ? '#ffffff'
+            : 'rgba(15, 23, 42, 0.72)';
+        ctx.lineWidth = guess.isCorrect ? 2.2 : guess.isBordering ? 2 : 1.05;
         ctx.stroke();
       }
 
       // Revealed target highlight if player lost or gave up
       if (revealedTargetId && !guessById.has(revealedTargetId)) {
-        const target = countries.find((c) => c.id === revealedTargetId);
+        const target = countriesById.get(revealedTargetId);
         if (target) {
           ctx.beginPath();
           path(target.feature);
@@ -295,7 +317,7 @@ export function Globe({
   }, [
     allLandFeatures,
     allowClickGuess,
-    countries,
+    countriesById,
     focusCountry,
     graticule,
     guessById,
@@ -384,6 +406,7 @@ export function Globe({
   const findCountryAtPoint = (
     clientX: number,
     clientY: number,
+    onlyInteractiveOrGuessed = false,
   ): CountryFeature | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -407,7 +430,25 @@ export function Globe({
     const coords = projection.invert?.([x, y]);
     if (!coords) return null;
 
-    for (const country of countries) {
+    // Fast path for Medium/Hard hover: only test already-guessed countries + revealed target.
+    if (onlyInteractiveOrGuessed && !allowClickGuess) {
+      for (const guess of guesses) {
+        if (geoContains(guess.country.feature, coords)) {
+          return guess.country;
+        }
+      }
+      if (revealedTargetId && !guessById.has(revealedTargetId)) {
+        const revealed = countriesById.get(revealedTargetId);
+        if (revealed && geoContains(revealed.feature, coords)) {
+          return revealed;
+        }
+      }
+      return null;
+    }
+
+    for (let i = 0; i < countryBounds.length; i += 1) {
+      const { country, maxRad } = countryBounds[i]!;
+      if (geoDistance(country.centroid, coords) > maxRad) continue;
       if (geoContains(country.feature, coords)) {
         return country;
       }
@@ -415,11 +456,23 @@ export function Globe({
     return null;
   };
 
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== null) {
+        cancelAnimationFrame(hoverRafRef.current);
+      }
+    };
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     userInteractedRef.current = true;
     if (animFrameRef.current !== null) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
+    }
+    if (hoverRafRef.current !== null) {
+      cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = null;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStateRef.current = {
@@ -451,55 +504,64 @@ export function Globe({
       return;
     }
 
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const hit = findCountryAtPoint(e.clientX, e.clientY);
-    const prevId = hoveredIdRef.current;
-    hoveredIdRef.current = hit ? hit.id : null;
-    if (prevId !== hoveredIdRef.current) {
-      drawRef.current();
-    }
+    // Throttle hover hit-testing to at most once per animation frame.
+    pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+    if (hoverRafRef.current !== null) return;
 
-    if (!hit) {
-      setHoveredInfo(null);
-      return;
-    }
+    hoverRafRef.current = requestAnimationFrame(() => {
+      hoverRafRef.current = null;
+      const pt = pendingPointerRef.current;
+      const canvas = canvasRef.current;
+      if (!pt || !canvas || dragStateRef.current?.active) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const guessed = guessById.get(hit.id);
+      const hit = findCountryAtPoint(pt.clientX, pt.clientY, true);
+      const prevId = hoveredIdRef.current;
+      hoveredIdRef.current = hit ? hit.id : null;
+      if (prevId !== hoveredIdRef.current && allowClickGuess) {
+        drawRef.current();
+      }
 
-    if (guessed) {
-      setHoveredInfo({
-        x,
-        y,
-        label: hit.name,
-        detail: guessed.isCorrect
-          ? 'Target country!'
-          : guessed.isBordering
-            ? `Bordering · ${directionArrow(guessed.direction)} ${guessed.direction}`
-            : `${formatDistance(guessed.distanceKm, distanceUnit)} · ${directionArrow(guessed.direction)} ${guessed.direction}`,
-        color: guessed.color,
-      });
-    } else if (revealedTargetId === hit.id) {
-      setHoveredInfo({
-        x,
-        y,
-        label: hit.name,
-        detail: 'Mystery country',
-        color: theme.globe.revealedFill,
-      });
-    } else if (allowClickGuess) {
-      setHoveredInfo({
-        x,
-        y,
-        label: 'Click to guess',
-        detail: 'Easy mode',
-      });
-    } else {
-      setHoveredInfo(null);
-    }
+      if (!hit) {
+        setHoveredInfo(null);
+        return;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const x = pt.clientX - rect.left;
+      const y = pt.clientY - rect.top;
+      const guessed = guessById.get(hit.id);
+
+      if (guessed) {
+        setHoveredInfo({
+          x,
+          y,
+          label: hit.name,
+          detail: guessed.isCorrect
+            ? 'Target country!'
+            : guessed.isBordering
+              ? `Bordering · ${directionArrow(guessed.direction)} ${guessed.direction}`
+              : `${formatDistance(guessed.distanceKm, distanceUnit)} · ${directionArrow(guessed.direction)} ${guessed.direction}`,
+          color: guessed.color,
+        });
+      } else if (revealedTargetId === hit.id) {
+        setHoveredInfo({
+          x,
+          y,
+          label: hit.name,
+          detail: 'Mystery country',
+          color: theme.globe.revealedFill,
+        });
+      } else if (allowClickGuess) {
+        setHoveredInfo({
+          x,
+          y,
+          label: 'Click to guess',
+          detail: 'Easy mode',
+        });
+      } else {
+        setHoveredInfo(null);
+      }
+    });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {

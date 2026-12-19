@@ -140,6 +140,7 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [showNewConfirm, setShowNewConfirm] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [inputResetToken, setInputResetToken] = useState(0);
 
   // Active game snapshot & pool depend on selected mode
   const game =
@@ -220,6 +221,7 @@ export default function App() {
     setMode(nextMode);
     setFocusCountry(null);
     setCopiedShare(false);
+    setInputResetToken((t) => t + 1);
   };
 
   const handleSelectContinent = (nextContinent: ContinentFilter) => {
@@ -229,6 +231,7 @@ export default function App() {
     setPracticeGame(next);
     setFocusCountry(null);
     setCopiedShare(false);
+    setInputResetToken((t) => t + 1);
   };
 
   const handleSelectDifficulty = (nextDiff: DifficultyId) => {
@@ -407,6 +410,7 @@ export default function App() {
     setMode('unlimited');
     setFocusCountry(null);
     setCopiedShare(false);
+    setInputResetToken((t) => t + 1);
     setShowNewConfirm(false);
   };
 
@@ -665,6 +669,7 @@ export default function App() {
             countries={activePool}
             guessedIds={guessedIds}
             disabled={isRoundOver}
+            resetToken={inputResetToken}
             onGuess={handleGuess}
           />
 

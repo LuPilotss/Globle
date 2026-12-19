@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Search } from 'lucide-react';
 import { searchCountries } from '../lib/game';
 import type { CountryFeature } from '../types/game';
@@ -8,6 +8,8 @@ interface GuessInputProps {
   countries: CountryFeature[];
   guessedIds: ReadonlySet<string>;
   disabled: boolean;
+  /** Increment to clear unsubmitted search text on mode switch or reset. */
+  resetToken?: number;
   onGuess: (country: CountryFeature) => void;
 }
 
@@ -15,6 +17,7 @@ export function GuessInput({
   countries,
   guessedIds,
   disabled,
+  resetToken = 0,
   onGuess,
 }: GuessInputProps) {
   const [query, setQuery] = useState('');
@@ -22,6 +25,13 @@ export function GuessInput({
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setQuery('');
+    setActiveIndex(0);
+    setOpen(false);
+    setFeedback(null);
+  }, [resetToken]);
 
   const suggestions = useMemo(
     () => searchCountries(countries, query, guessedIds, 7),
