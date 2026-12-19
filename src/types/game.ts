@@ -12,6 +12,10 @@ export type CompassDirection = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
 
 export type DifficultyId = 'easy' | 'medium' | 'hard';
 
+export type GameMode = 'unlimited' | 'daily' | 'practice';
+
+export type ContinentFilter = 'All' | Continent;
+
 export type ThemeId = 'tropical' | 'sunset' | 'aurora';
 
 export type DistanceUnit = 'km' | 'mi';

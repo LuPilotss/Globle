@@ -21,6 +21,7 @@ import { Globe } from './components/Globe';
 import { GuessInput } from './components/GuessInput';
 import { GuessList } from './components/GuessList';
 import { HintPanel } from './components/HintPanel';
+import { ModeBar } from './components/ModeBar';
 import { SettingsModal } from './components/SettingsModal';
 import { StatsModal } from './components/StatsModal';
 import { loadWorldData } from './data/worldAtlas';
@@ -39,6 +40,15 @@ import {
   PROXIMITY_TIERS,
   proximityLabel,
 } from './lib/geo';
+import {
+  clearDailyProgress,
+  filterCountriesByContinent,
+  formatTimeUntilNextDay,
+  getTodayKey,
+  loadDailyProgress,
+  pickDailyCountry,
+  saveDailyProgress,
+} from './lib/modes';
 import { loadSettings, saveSettings, THEMES } from './lib/settings';
 import { buildShareText } from './lib/share';
 import {
@@ -60,25 +70,69 @@ import {
 } from './lib/storage';
 import type {
   AppSettings,
+  ContinentFilter,
   CountryFeature,
   DifficultyId,
+  GameMode,
   GameSnapshot,
   GameStats,
 } from './types/game';
 
 export default function App() {
   const world = useMemo(() => loadWorldData(), []);
+  const todayKey = useMemo(() => getTodayKey(), []);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [stats, setStats] = useState<GameStats>(() => loadStats());
+  const [mode, setMode] = useState<GameMode>('unlimited');
+  const [continentFilter, setContinentFilter] = useState<ContinentFilter>('All');
 
-  const [game, setGame] = useState<GameSnapshot>(() => {
+  const [unlimitedGame, setUnlimitedGame] = useState<GameSnapshot>(() => {
     const savedDiff = loadDifficulty();
     const previousId = loadLastTargetId();
     const initial = createGameSnapshot(world.countries, savedDiff, previousId);
     saveLastTargetId(initial.target.id);
     return initial;
   });
+
+  const [dailyGame, setDailyGame] = useState<GameSnapshot>(() => {
+    const target = pickDailyCountry(world.countries, todayKey);
+    const saved = loadDailyProgress(todayKey);
+    if (!saved) {
+      return {
+        difficulty: loadDifficulty(),
+        target,
+        guesses: [],
+        hintsRevealed: 0,
+        status: 'playing',
+        lastGuessedId: null,
+        gaveUp: false,
+        roundScore: null,
+      };
+    }
+
+    const guesses = saved.guessIds
+      .map((id, idx) => {
+        const c = world.countriesById.get(id);
+        return c ? evaluateGuess(c, target, idx + 1) : null;
+      })
+      .filter((g): g is NonNullable<typeof g> => g !== null);
+
+    return {
+      difficulty: saved.difficulty,
+      target,
+      guesses,
+      hintsRevealed: saved.hintsRevealed,
+      status: saved.status,
+      lastGuessedId: guesses[guesses.length - 1]?.country.id ?? null,
+      gaveUp: saved.gaveUp,
+      roundScore: saved.roundScore,
+    };
+  });
+
+  const [practiceGame, setPracticeGame] = useState<GameSnapshot>(() =>
+    createGameSnapshot(world.countries, loadDifficulty()),
+  );
 
   const [focusCountry, setFocusCountry] = useState<CountryFeature | null>(null);
   const [showStats, setShowStats] = useState(false);
@@ -87,6 +141,43 @@ export default function App() {
   const [showNewConfirm, setShowNewConfirm] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
 
+  // Active game snapshot & pool depend on selected mode
+  const game =
+    mode === 'daily'
+      ? dailyGame
+      : mode === 'practice'
+        ? practiceGame
+        : unlimitedGame;
+
+  const activePool = useMemo(() => {
+    if (mode === 'practice') {
+      return filterCountriesByContinent(world.countries, continentFilter);
+    }
+    return world.countries;
+  }, [continentFilter, mode, world.countries]);
+
+  const setActiveGame = (updater: (prev: GameSnapshot) => GameSnapshot) => {
+    if (mode === 'daily') {
+      setDailyGame((prev) => {
+        const next = updater(prev);
+        saveDailyProgress({
+          dateKey: todayKey,
+          difficulty: next.difficulty,
+          guessIds: next.guesses.map((g) => g.country.id),
+          hintsRevealed: next.hintsRevealed,
+          status: next.status,
+          gaveUp: next.gaveUp,
+          roundScore: next.roundScore,
+        });
+        return next;
+      });
+    } else if (mode === 'practice') {
+      setPracticeGame(updater);
+    } else {
+      setUnlimitedGame(updater);
+    }
+  };
+
   // Apply selected visual theme globally on <html> so CSS variables & backdrops update smoothly.
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
@@ -94,7 +185,11 @@ export default function App() {
 
   const activeTheme = THEMES[settings.theme];
   const diffConfig = DIFFICULTIES[game.difficulty];
-  const canSwitchDifficulty = canChangeDifficulty(stats);
+  const dailyCompleted =
+    dailyGame.status === 'won' || dailyGame.status === 'lost';
+  // Practice allows switching difficulty freely; Unlimited & Daily respect streak lock!
+  const canSwitchDifficulty =
+    mode === 'practice' ? true : canChangeDifficulty(stats);
   const remainingGuesses = getRemainingGuesses(
     game.difficulty,
     game.guesses.length,
@@ -121,16 +216,37 @@ export default function App() {
     });
   };
 
+  const handleSelectMode = (nextMode: GameMode) => {
+    setMode(nextMode);
+    setFocusCountry(null);
+    setCopiedShare(false);
+  };
+
+  const handleSelectContinent = (nextContinent: ContinentFilter) => {
+    setContinentFilter(nextContinent);
+    const pool = filterCountriesByContinent(world.countries, nextContinent);
+    const next = createGameSnapshot(pool, practiceGame.difficulty);
+    setPracticeGame(next);
+    setFocusCountry(null);
+    setCopiedShare(false);
+  };
+
   const handleSelectDifficulty = (nextDiff: DifficultyId) => {
     if (!canSwitchDifficulty || nextDiff === game.difficulty) return;
-    saveDifficulty(nextDiff);
-    const next = createGameSnapshot(
-      world.countries,
-      nextDiff,
-      game.target.id,
-    );
-    saveLastTargetId(next.target.id);
-    setGame(next);
+    if (mode !== 'practice') {
+      saveDifficulty(nextDiff);
+    }
+    if (mode === 'daily') {
+      if (dailyGame.guesses.length === 0 && !dailyCompleted) {
+        setActiveGame((prev) => ({ ...prev, difficulty: nextDiff }));
+      }
+      return;
+    }
+    const next = createGameSnapshot(activePool, nextDiff, game.target.id);
+    if (mode === 'unlimited') {
+      saveLastTargetId(next.target.id);
+    }
+    setActiveGame(() => next);
     setFocusCountry(null);
   };
 
@@ -147,7 +263,9 @@ export default function App() {
     const outOfGuesses =
       !record.isCorrect && maxGuesses !== null && nextGuesses.length >= maxGuesses;
 
-    setFocusCountry(record.isCorrect ? country : outOfGuesses ? game.target : country);
+    setFocusCountry(
+      record.isCorrect ? country : outOfGuesses ? game.target : country,
+    );
 
     if (record.isCorrect) {
       playWinSound(settings.soundEnabled);
@@ -156,40 +274,45 @@ export default function App() {
         nextGuesses.length,
         game.hintsRevealed,
       );
-      setGame((prev) => ({
+      setActiveGame((prev) => ({
         ...prev,
         guesses: nextGuesses,
         status: 'won',
         lastGuessedId: country.id,
         roundScore: breakdown.finalScore,
       }));
-      setStats((prev) => {
-        const updated = recordWin(
-          prev,
-          nextGuesses.length,
-          breakdown.finalScore,
-          game.difficulty,
-        );
-        saveStats(updated);
-        return updated;
-      });
+      // Practice mode keeps main stats & streak untouched!
+      if (mode !== 'practice') {
+        setStats((prev) => {
+          const updated = recordWin(
+            prev,
+            nextGuesses.length,
+            breakdown.finalScore,
+            game.difficulty,
+          );
+          saveStats(updated);
+          return updated;
+        });
+      }
     } else if (outOfGuesses) {
       playLoseSound(settings.soundEnabled);
-      setGame((prev) => ({
+      setActiveGame((prev) => ({
         ...prev,
         guesses: nextGuesses,
         status: 'lost',
         lastGuessedId: country.id,
         roundScore: 0,
       }));
-      setStats((prev) => {
-        const updated = recordLoss(prev);
-        saveStats(updated);
-        return updated;
-      });
+      if (mode !== 'practice') {
+        setStats((prev) => {
+          const updated = recordLoss(prev);
+          saveStats(updated);
+          return updated;
+        });
+      }
     } else {
       playGuessSound(record.heat, settings.soundEnabled);
-      setGame((prev) => ({
+      setActiveGame((prev) => ({
         ...prev,
         guesses: nextGuesses,
         status: 'playing',
@@ -201,7 +324,7 @@ export default function App() {
   const handleRevealHint = () => {
     if (isRoundOver) return;
     playHintSound(settings.soundEnabled);
-    setGame((prev) => ({
+    setActiveGame((prev) => ({
       ...prev,
       hintsRevealed: Math.min(5, prev.hintsRevealed + 1),
     }));
@@ -210,34 +333,38 @@ export default function App() {
   const handleGiveUp = () => {
     if (isRoundOver) return;
     playLoseSound(settings.soundEnabled);
-    setGame((prev) => ({
+    setActiveGame((prev) => ({
       ...prev,
       status: 'lost',
       gaveUp: true,
       roundScore: 0,
     }));
     setFocusCountry(game.target);
-    setStats((prev) => {
-      const updated = recordLoss(prev);
-      saveStats(updated);
-      return updated;
-    });
+    if (mode !== 'practice') {
+      setStats((prev) => {
+        const updated = recordLoss(prev);
+        saveStats(updated);
+        return updated;
+      });
+    }
   };
 
-  const handleNewGame = () => {
-    const next = createGameSnapshot(
-      world.countries,
-      game.difficulty,
-      game.target.id,
-    );
-    saveLastTargetId(next.target.id);
-    setGame(next);
+  const handlePlayAgain = () => {
+    if (mode === 'daily') {
+      handleSelectMode('unlimited');
+      return;
+    }
+    const next = createGameSnapshot(activePool, game.difficulty, game.target.id);
+    if (mode === 'unlimited') {
+      saveLastTargetId(next.target.id);
+    }
+    setActiveGame(() => next);
     setFocusCountry(null);
     setCopiedShare(false);
   };
 
   const handleShare = async () => {
-    const text = buildShareText(game);
+    const text = buildShareText(game, mode, todayKey);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedShare(true);
@@ -250,6 +377,7 @@ export default function App() {
   const handleResetStats = () => {
     const empty = createEmptyStats();
     saveStats(empty);
+    clearDailyProgress();
     setStats(empty);
   };
 
@@ -257,14 +385,26 @@ export default function App() {
   const handleConfirmResetNewGame = () => {
     const empty = createEmptyStats();
     saveStats(empty);
+    clearDailyProgress();
     setStats(empty);
     const next = createGameSnapshot(
       world.countries,
-      game.difficulty,
-      game.target.id,
+      unlimitedGame.difficulty,
+      unlimitedGame.target.id,
     );
     saveLastTargetId(next.target.id);
-    setGame(next);
+    setUnlimitedGame(next);
+    setDailyGame({
+      difficulty: unlimitedGame.difficulty,
+      target: pickDailyCountry(world.countries, todayKey),
+      guesses: [],
+      hintsRevealed: 0,
+      status: 'playing',
+      lastGuessedId: null,
+      gaveUp: false,
+      roundScore: null,
+    });
+    setMode('unlimited');
     setFocusCountry(null);
     setCopiedShare(false);
     setShowNewConfirm(false);
@@ -274,7 +414,7 @@ export default function App() {
     <div className="app-shell">
       <Confetti
         active={game.status === 'won'}
-        seedKey={`${game.target.id}-${game.guesses.length}`}
+        seedKey={`${mode}-${game.target.id}-${game.guesses.length}`}
       />
       <header className="topbar">
         <div className="brand">
@@ -357,6 +497,15 @@ export default function App() {
         </div>
       </header>
 
+      <ModeBar
+        mode={mode}
+        dailyCompleted={dailyCompleted}
+        dailyDateKey={todayKey}
+        continentFilter={continentFilter}
+        onSelectMode={handleSelectMode}
+        onSelectContinent={handleSelectContinent}
+      />
+
       <main className="game-layout">
         <section className="globe-column" aria-label="World globe">
           <div className="globe-header-strip">
@@ -370,6 +519,11 @@ export default function App() {
                 <span
                   className="latest-swatch"
                   style={{ backgroundColor: latestGuess.color }}
+                />
+                <FlagBadge
+                  iso2={latestGuess.country.iso2}
+                  countryName={latestGuess.country.name}
+                  size="sm"
                 />
                 <div className="latest-text">
                   <strong>{latestGuess.country.name}</strong>
@@ -402,9 +556,13 @@ export default function App() {
               <div className="welcome-pill">
                 <Sparkles size={14} aria-hidden="true" />
                 <span>
-                  {diffConfig.allowGlobeClick
-                    ? `Easy mode · Click the globe or type a country (${diffConfig.maxGuesses} tries max)`
-                    : `${diffConfig.label} mode · Type a country name (${diffConfig.maxGuesses} tries max)`}
+                  {mode === 'daily'
+                    ? `Daily Challenge · ${diffConfig.label} (${diffConfig.maxGuesses} tries max)`
+                    : mode === 'practice'
+                      ? `Practice (${continentFilter}) · Doesn't affect streak`
+                      : diffConfig.allowGlobeClick
+                        ? `Easy mode · Click the globe or type a country (${diffConfig.maxGuesses} tries max)`
+                        : `${diffConfig.label} mode · Type a country name (${diffConfig.maxGuesses} tries max)`}
                 </span>
               </div>
             )}
@@ -435,9 +593,11 @@ export default function App() {
                       )}
                     </strong>
                     <span>
-                      {game.status === 'won'
-                        ? `+${game.roundScore ?? 0} pts · ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} · Capital: ${game.target.capital}`
-                        : `Streak reset · Capital: ${game.target.capital} · Switch difficulty in Settings or below`}
+                      {mode === 'daily'
+                        ? `Daily complete · Next in ${formatTimeUntilNextDay()} · Capital: ${game.target.capital}`
+                        : game.status === 'won'
+                          ? `${mode === 'practice' ? 'Practice win' : `+${game.roundScore ?? 0} pts`} · ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} · Capital: ${game.target.capital}`
+                          : `${mode === 'practice' ? 'Try again!' : 'Streak reset'} · Capital: ${game.target.capital}`}
                     </span>
                   </div>
                 </div>
@@ -453,10 +613,12 @@ export default function App() {
                   <button
                     type="button"
                     className="primary-btn"
-                    onClick={handleNewGame}
+                    onClick={handlePlayAgain}
                   >
                     <Play size={15} />
-                    <span>Play again</span>
+                    <span>
+                      {mode === 'daily' ? 'Play Unlimited' : 'Play again'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -500,7 +662,7 @@ export default function App() {
           )}
 
           <GuessInput
-            countries={world.countries}
+            countries={activePool}
             guessedIds={guessedIds}
             disabled={isRoundOver}
             onGuess={handleGuess}
@@ -511,9 +673,11 @@ export default function App() {
             distanceUnit={settings.distanceUnit}
             onFocusCountry={(country) => setFocusCountry(country)}
             placeholder={
-              diffConfig.allowGlobeClick
-                ? 'Type a country name or click directly on the globe to begin.'
-                : `Type a country name to begin (${diffConfig.maxGuesses} tries max — globe clicking is disabled in ${diffConfig.label} mode).`
+              mode === 'practice' && continentFilter !== 'All'
+                ? `Practice ${continentFilter}: type a country in ${continentFilter}!`
+                : diffConfig.allowGlobeClick
+                  ? 'Type a country name or click directly on the globe to begin.'
+                  : `Type a country name to begin (${diffConfig.maxGuesses} tries max — globe clicking is disabled in ${diffConfig.label} mode).`
             }
           />
 
@@ -622,6 +786,11 @@ export default function App() {
             </div>
             <ul className="help-list">
               <li>
+                <strong>Modes</strong> — Play <em>Unlimited</em>, the shared{' '}
+                <em>Daily Challenge</em> (same country worldwide each day), or{' '}
+                <em>Practice</em> filtered by continent.
+              </li>
+              <li>
                 <strong>Easy</strong> — Click directly on the globe or type
                 names, max 12 tries, low score (100 base).
               </li>
@@ -634,13 +803,9 @@ export default function App() {
                 hint penalties (-120 pts each), huge score (1,000 base)!
               </li>
               <li>
-                <strong>Streak Lock</strong> — Pick your mode at the start or
-                after losing a streak. No switching mid-streak!
-              </li>
-              <li>
-                <strong>Color &amp; Compass</strong> — Pale yellow is far,
-                deep crimson is right next door. Follow the distance &amp;
-                compass arrow to zero in.
+                <strong>Color Tiers</strong> — Deep magenta = Bordering (0 km),
+                crimson = &lt;250 km, orange = &lt;600 km, amber = &lt;1.2k km,
+                yellow = &lt;2.5k km, pale/frost = far away.
               </li>
             </ul>
           </div>

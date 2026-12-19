@@ -6,16 +6,19 @@ A vibrant, interactive 3D world country guessing game built with React, TypeScri
 
 ## Features
 
+- **3 Game Modes**:
+  - **Unlimited**: Fresh random country every round with streak & score tracking.
+  - **Daily Challenge**: Date-seeded mystery country (same country worldwide each day), saved progress in `localStorage`, countdown to tomorrow's challenge, and date-stamped sharing.
+  - **Practice Mode**: Filter countries by continent (`All`, `Africa`, `Asia`, `Europe`, `North America`, `Oceania`, `South America`) without affecting your main streak.
 - **3 Difficulty Modes & Streak Lock**:
-  - **Easy**: Click countries directly on the globe or type names, unlimited guesses, low score (`100` base).
+  - **Easy**: Click countries directly on the globe or type names, **12 tries max**, light score (`100` base).
   - **Medium**: Type country names only (no globe clicking), **8 tries max**, solid score (`450` base).
   - **Hard**: Type country names only, **6 tries max**, heavy hint penalties (`-120 pts` each), huge score (`1,000` base).
-  - Difficulty can be chosen when starting or after losing a streak — locked while your winning streak is active.
-- **Vibrant Themes & Settings**: Switch live between **Tropical Daylight** (default), **Vibrant Sunset**, and **Aurora Pop**. Toggle `km` / `mi` distance units, synthesized Web Audio sound effects, and idle globe auto-rotation — all persisted in `localStorage`.
-- **Interactive 3D Globe**: Theme-aware orthographic Canvas globe powered by `d3-geo` and `world-atlas` TopoJSON — drag to rotate, zoom, hover for tooltips, smooth fly-to on each guess, and gentle auto-spin before your first guess.
-- **Reliable SVG Flag Hints**: Progressive hints unlock Continent, Region, Name Clue, Capital, and crisp offline SVG flags via `flag-icons` (works on Windows, macOS, Linux, and mobile).
-- **Proximity Heatmap & Compass Direction**: Border-to-border great-circle distance and 8-point compass direction (`N`–`NW`).
-- **Confetti, Sound & Sharing**: Celebration confetti burst on win, optional pitch-scaled Web Audio feedback, spoiler-free share summary with emoji proximity row, and enhanced Stats modal (total score, best round, per-difficulty wins, and recent guess bar chart).
+  - Difficulty locks during an active winning streak and unlocks when your streak resets. Header **New** asks for confirmation, ends your streak, resets all saved stats, and starts fresh.
+- **High-Resolution 50m Globe & Distinct Proximity Colors**: Crisp `world-atlas/countries-50m.json` coastlines and borders with 8 clearly distinct proximity color tiers — deep magenta (`Bordering / 0 km`), crimson (`<250 km`), fiery orange (`<600 km`), amber (`<1.2k km`), yellow (`<2.5k km`), pale sand (`<5k km`), ice lavender (`<9k km`), and frost white (`9k+ km`).
+- **SVG Flags Everywhere**: Offline crisp SVG flags via `flag-icons` inside the **Search dropdown**, **Guesses column**, **latest guess banner**, **flag hint**, and **round summary**.
+- **Vibrant Themes & Settings**: Switch live between **Tropical Daylight** (default), **Vibrant Sunset**, and **Aurora Pop**, plus `km`/`mi` distance units, synthesized Web Audio sounds, and idle globe auto-rotation.
+- **Confetti, Share & Enhanced Stats**: Win confetti burst, spoiler-free share summary with emoji proximity row, Total Score, Best Round, per-difficulty wins, and recent win guess bar chart.
 
 ## Engineering & CI/CD
 
@@ -30,20 +33,9 @@ npm install
 npm run dev
 ```
 
-### Scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start Vite development server |
-| `npm run build` | Typecheck and build production bundle |
-| `npm run lint` | Run ESLint checks |
-| `npm run typecheck` | Run TypeScript compiler checks |
-| `npm test` | Run Vitest unit & component tests |
-| `npm run test:coverage` | Run tests with V8 coverage report |
-
 ## Tech Stack
 
 - React 19 + TypeScript 5 + Vite 6
-- `d3-geo` + `topojson-client` + `world-atlas`
+- `d3-geo` + `topojson-client` + `world-atlas` (`50m`)
 - `flag-icons` + `lucide-react`
 - Vitest + Testing Library + ESLint
