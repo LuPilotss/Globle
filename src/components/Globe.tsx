@@ -8,7 +8,12 @@ import {
 } from 'd3-geo';
 import type { Feature, Geometry } from 'geojson';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
-import { directionArrow, formatDistance } from '../lib/geo';
+import {
+  destinationPoint,
+  directionArrow,
+  formatDistance,
+  shadeHexColor,
+} from '../lib/geo';
 import type { ThemeDefinition } from '../lib/settings';
 import type { CountryFeature, DistanceUnit, GuessRecord } from '../types/game';
 
@@ -30,6 +35,8 @@ interface GlobeProps {
   distanceUnit: DistanceUnit;
   /** Gently auto-rotates the globe before the first guess. */
   autoRotate: boolean;
+  /** Experimental: shades guessed countries lighter away from target and darker toward target. */
+  directionalShading?: boolean;
 }
 
 const MIN_SCALE_FACTOR = 0.85;
@@ -58,6 +65,7 @@ export function Globe({
   theme,
   distanceUnit,
   autoRotate,
+  directionalShading = false,
 }: GlobeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -253,11 +261,53 @@ export function Globe({
         }
       }
 
-      // Guessed countries colored by distinct proximity tier
+      // Guessed countries colored by distinct proximity tier (+ optional experimental directional shadow)
+      const boundsPath = directionalShading ? geoPath(projection) : null;
       for (const guess of guesses) {
         ctx.beginPath();
         path(guess.country.feature);
-        ctx.fillStyle = guess.color;
+
+        let fillStyle: string | CanvasGradient = guess.color;
+        if (directionalShading && boundsPath && !guess.isCorrect) {
+          const pFrom = projection(guess.country.centroid);
+          const pTo = projection(
+            destinationPoint(guess.country.centroid, guess.bearingDeg, 350),
+          );
+          if (pFrom && pTo) {
+            const dx = pTo[0] - pFrom[0];
+            const dy = pTo[1] - pFrom[1];
+            const len = Math.hypot(dx, dy);
+            if (len > 0.001) {
+              const ux = dx / len;
+              const uy = dy / len;
+              const [[x0, y0], [x1, y1]] = boundsPath.bounds(
+                guess.country.feature,
+              );
+              const bw = x1 - x0;
+              const bh = y1 - y0;
+              if (Number.isFinite(bw) && Number.isFinite(bh) && (bw > 0 || bh > 0)) {
+                const bCx = (x0 + x1) / 2;
+                const bCy = (y0 + y1) / 2;
+                const halfSpan = Math.max(
+                  10,
+                  (Math.abs(ux) * bw + Math.abs(uy) * bh) * 0.5,
+                );
+                const grad = ctx.createLinearGradient(
+                  bCx - ux * halfSpan,
+                  bCy - uy * halfSpan,
+                  bCx + ux * halfSpan,
+                  bCy + uy * halfSpan,
+                );
+                grad.addColorStop(0, shadeHexColor(guess.color, 0.55));
+                grad.addColorStop(0.5, guess.color);
+                grad.addColorStop(1, shadeHexColor(guess.color, -0.46));
+                fillStyle = grad;
+              }
+            }
+          }
+        }
+
+        ctx.fillStyle = fillStyle;
         ctx.fill();
         ctx.strokeStyle = guess.isCorrect
           ? palette.correctStroke
@@ -318,6 +368,7 @@ export function Globe({
     allLandFeatures,
     allowClickGuess,
     countriesById,
+    directionalShading,
     focusCountry,
     graticule,
     guessById,

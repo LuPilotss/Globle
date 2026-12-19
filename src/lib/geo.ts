@@ -183,6 +183,54 @@ export function distanceToColor(distanceKm: number, isCorrect = false): string {
   return PROXIMITY_TIERS[PROXIMITY_TIERS.length - 1]!.color;
 }
 
+/** Calculates a destination [lon, lat] moving along a great circle from `from` at `bearingDeg`. */
+export function destinationPoint(
+  from: [number, number],
+  bearingDeg: number,
+  distanceKm = 450,
+): [number, number] {
+  const [lon1, lat1] = from;
+  const phi1 = lat1 * DEG_TO_RAD;
+  const lambda1 = lon1 * DEG_TO_RAD;
+  const theta = bearingDeg * DEG_TO_RAD;
+  const delta = distanceKm / EARTH_RADIUS_KM;
+
+  const sinPhi2 =
+    Math.sin(phi1) * Math.cos(delta) +
+    Math.cos(phi1) * Math.sin(delta) * Math.cos(theta);
+  const phi2 = Math.asin(Math.max(-1, Math.min(1, sinPhi2)));
+
+  const lambda2 =
+    lambda1 +
+    Math.atan2(
+      Math.sin(theta) * Math.sin(delta) * Math.cos(phi1),
+      Math.cos(delta) - Math.sin(phi1) * Math.sin(phi2),
+    );
+
+  const lonDeg = (((lambda2 * RAD_TO_DEG + 540) % 360) - 180);
+  return [lonDeg, phi2 * RAD_TO_DEG];
+}
+
+/**
+ * Shades a hex color lighter (amount > 0, mixes toward white) or
+ * stronger/darker (amount < 0, mixes toward rich shadow).
+ */
+export function shadeHexColor(hex: string, amount: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return hex;
+  const t = Math.max(-1, Math.min(1, amount));
+
+  const channels = [0, 2, 4].map((offset) => {
+    const c = parseInt(clean.slice(offset, offset + 2), 16);
+    if (t >= 0) {
+      return Math.round(c + (255 - c) * t);
+    }
+    return Math.round(c * (1 + t));
+  });
+
+  return `#${channels.map((c) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** Formats distance cleanly in kilometers or miles (e.g., 1,240 km or 770 mi). */
 export function formatDistance(
   distanceKm: number,

@@ -52,6 +52,7 @@ export interface AppSettings {
   distanceUnit: DistanceUnit;
   soundEnabled: boolean;
   autoRotate: boolean;
+  directionalShading: boolean;
 }
 
 export interface CountryMetadata {

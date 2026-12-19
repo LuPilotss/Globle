@@ -41,12 +41,14 @@ describe('settings storage and themes', () => {
       distanceUnit: 'mi',
       soundEnabled: false,
       autoRotate: false,
+      directionalShading: false,
     });
     expect(loadSettings()).toEqual({
       theme: 'sunset',
       distanceUnit: 'mi',
       soundEnabled: false,
       autoRotate: false,
+      directionalShading: false,
     });
   });
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Check,
+  Compass,
   Lock,
   Palette,
   RotateCw,
@@ -232,6 +233,27 @@ export function SettingsModal({
               aria-label="Toggle globe auto-rotation"
               onClick={() =>
                 onUpdateSettings({ autoRotate: !settings.autoRotate })
+              }
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
+
+          <div className="settings-row">
+            <span className="settings-row-label">
+              <Compass size={15} aria-hidden="true" />
+              Directional country shading (EXP)
+            </span>
+            <button
+              type="button"
+              className={`toggle-pill${settings.directionalShading ? ' on' : ''}`}
+              role="switch"
+              aria-checked={settings.directionalShading}
+              aria-label="Toggle directional country shading"
+              onClick={() =>
+                onUpdateSettings({
+                  directionalShading: !settings.directionalShading,
+                })
               }
             >
               <span className="toggle-knob" />
