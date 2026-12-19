@@ -14,7 +14,24 @@ describe('Globle App', () => {
     expect(screen.getByPlaceholderText(/guess any country/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /get first hint/i })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /difficulty mode/i })).toBeInTheDocument();
+    expect(screen.getByText('12 left')).toBeInTheDocument();
     expect(document.documentElement.getAttribute('data-theme')).toBe('tropical');
+  });
+
+  it('prompts confirmation on New and resets stats, streak, and game', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const input = screen.getByLabelText(/guess a country/i);
+    await user.type(input, 'Italy');
+    await user.click(screen.getByRole('option', { name: /italy/i }));
+    expect(screen.getByRole('region', { name: /your guesses/i })).toHaveTextContent(/Guesses \(1\)/);
+
+    await user.click(screen.getByRole('button', { name: /new game and reset stats/i }));
+    expect(screen.getByRole('dialog', { name: /confirm new game and reset/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /reset & new game/i }));
+    expect(screen.getByRole('region', { name: /your guesses/i })).toHaveTextContent(/Guesses \(0\)/);
   });
 
   it('submits a guess via autocomplete and displays distance and direction', async () => {

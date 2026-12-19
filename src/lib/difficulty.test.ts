@@ -10,7 +10,7 @@ import {
 describe('difficulty config and scoring', () => {
   it('enforces globe-click and guess-limit rules per mode', () => {
     expect(DIFFICULTIES.easy.allowGlobeClick).toBe(true);
-    expect(DIFFICULTIES.easy.maxGuesses).toBeNull();
+    expect(DIFFICULTIES.easy.maxGuesses).toBe(12);
 
     expect(DIFFICULTIES.medium.allowGlobeClick).toBe(false);
     expect(DIFFICULTIES.medium.maxGuesses).toBe(8);
@@ -48,7 +48,8 @@ describe('difficulty config and scoring', () => {
     expect(calculatePotentialScore('medium', 0, 0)).toBe(450);
     expect(calculatePotentialScore('medium', 2, 1)).toBe(450 - 80 - 25);
 
-    expect(getRemainingGuesses('easy', 12)).toBeNull();
+    expect(getRemainingGuesses('easy', 3)).toBe(9);
+    expect(getRemainingGuesses('easy', 12)).toBe(0);
     expect(getRemainingGuesses('medium', 3)).toBe(5);
     expect(getRemainingGuesses('hard', 6)).toBe(0);
   });

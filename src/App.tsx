@@ -84,6 +84,7 @@ export default function App() {
   const [showStats, setShowStats] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showNewConfirm, setShowNewConfirm] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
 
   // Apply selected visual theme globally on <html> so CSS variables & backdrops update smoothly.
@@ -252,6 +253,23 @@ export default function App() {
     setStats(empty);
   };
 
+  /** Header "New" action: ends streak, resets all saved stats, and starts a fresh game. */
+  const handleConfirmResetNewGame = () => {
+    const empty = createEmptyStats();
+    saveStats(empty);
+    setStats(empty);
+    const next = createGameSnapshot(
+      world.countries,
+      game.difficulty,
+      game.target.id,
+    );
+    saveLastTargetId(next.target.id);
+    setGame(next);
+    setFocusCountry(null);
+    setCopiedShare(false);
+    setShowNewConfirm(false);
+  };
+
   return (
     <div className="app-shell">
       <Confetti
@@ -329,8 +347,9 @@ export default function App() {
           <button
             type="button"
             className="ghost-btn"
-            aria-label="New country"
-            onClick={handleNewGame}
+            aria-label="New game and reset stats"
+            title="Ends streak, resets all stats, and starts fresh"
+            onClick={() => setShowNewConfirm(true)}
           >
             <RefreshCw size={16} />
             <span className="btn-label">New</span>
@@ -384,7 +403,7 @@ export default function App() {
                 <Sparkles size={14} aria-hidden="true" />
                 <span>
                   {diffConfig.allowGlobeClick
-                    ? 'Easy mode · Click the globe or type a country!'
+                    ? `Easy mode · Click the globe or type a country (${diffConfig.maxGuesses} tries max)`
                     : `${diffConfig.label} mode · Type a country name (${diffConfig.maxGuesses} tries max)`}
                 </span>
               </div>
@@ -536,6 +555,51 @@ export default function App() {
         />
       )}
 
+      {showNewConfirm && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm new game and reset"
+          onClick={() => setShowNewConfirm(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Start a fresh game?</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Cancel new game"
+                onClick={() => setShowNewConfirm(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p className="panel-empty">
+              Clicking <strong>New</strong> will end your current streak, reset
+              all saved stats and scores back to zero, and load a brand-new
+              mystery country.
+            </p>
+            <div className="modal-actions-row">
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => setShowNewConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="danger-solid-btn"
+                onClick={handleConfirmResetNewGame}
+              >
+                Reset &amp; New Game
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showHelp && (
         <div
           className="modal-backdrop"
@@ -559,7 +623,7 @@ export default function App() {
             <ul className="help-list">
               <li>
                 <strong>Easy</strong> — Click directly on the globe or type
-                names, unlimited tries, low score (100 base).
+                names, max 12 tries, low score (100 base).
               </li>
               <li>
                 <strong>Medium</strong> — Type country names only (no globe
