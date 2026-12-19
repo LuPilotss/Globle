@@ -7,12 +7,14 @@ describe('Globle App', () => {
     window.localStorage.clear();
   });
 
-  it('renders the main game interface with globe, search, and hints', () => {
+  it('renders the vibrant main interface with globe, difficulty bar, search, and hints', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: /globle/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/interactive 3d world globe/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/guess any country/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /get first hint/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /difficulty mode/i })).toBeInTheDocument();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('tropical');
   });
 
   it('submits a guess via autocomplete and displays distance and direction', async () => {
@@ -27,7 +29,17 @@ describe('Globle App', () => {
     expect(screen.getByRole('region', { name: /your guesses/i })).toHaveTextContent(/Guesses \(1\)/);
   });
 
-  it('unlocks progressive hints step by step', async () => {
+  it('switches difficulty to Hard before streak starts and shows -120 pts hint cost', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /^hard$/i }));
+    expect(screen.getByText('6 left')).toBeInTheDocument();
+    expect(screen.getByText('-120 pts')).toBeInTheDocument();
+    expect(screen.getByText('+1000')).toBeInTheDocument();
+  });
+
+  it('unlocks progressive hints step by step and renders the flag SVG on step 5', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -36,7 +48,24 @@ describe('Globle App', () => {
     expect(screen.getByText('1/5')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /reveal region/i }));
-    expect(screen.getByText('2/5')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /reveal name clue/i }));
+    await user.click(screen.getByRole('button', { name: /reveal capital/i }));
+    await user.click(screen.getByRole('button', { name: /reveal flag/i }));
+    expect(screen.getByText('5/5')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /flag of mystery country/i })).toBeInTheDocument();
+  });
+
+  it('opens Settings modal and updates theme live', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /open settings/i }));
+    expect(screen.getByRole('dialog', { name: /settings/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /vibrant sunset/i }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('sunset');
+
+    await user.click(screen.getByRole('button', { name: /close settings/i }));
   });
 
   it('opens the stats and how-to-play modals', async () => {

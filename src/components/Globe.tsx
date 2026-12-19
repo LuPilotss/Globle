@@ -8,7 +8,8 @@ import {
 import type { Feature, Geometry } from 'geojson';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { directionArrow, formatDistance } from '../lib/geo';
-import type { CountryFeature, GuessRecord } from '../types/game';
+import type { ThemeDefinition } from '../lib/settings';
+import type { CountryFeature, DistanceUnit, GuessRecord } from '../types/game';
 
 interface GlobeProps {
   allLandFeatures: Array<Feature<Geometry>>;
@@ -16,24 +17,31 @@ interface GlobeProps {
   guesses: GuessRecord[];
   /** Country to smoothly rotate the globe to focus on (latest guess or revealed target). */
   focusCountry: CountryFeature | null;
-  /** Optional target country highlighted when the player wins or gives up. */
+  /** Optional target country highlighted when the player wins or loses/gives up. */
   revealedTargetId: string | null;
   /** Optional callback when a user clicks an unguessed country on the globe. */
   onSelectCountry?: (country: CountryFeature) => void;
-  /** Whether clicking countries submits a guess. */
-  interactive: boolean;
+  /** Whether clicking countries submits a guess (true only in Easy mode while round is active). */
+  allowClickGuess: boolean;
+  /** Current theme palette for colorful globe rendering. */
+  theme: ThemeDefinition;
+  /** Distance formatting unit ('km' or 'mi'). */
+  distanceUnit: DistanceUnit;
+  /** Gently auto-rotates the globe before the first guess. */
+  autoRotate: boolean;
 }
 
 const MIN_SCALE_FACTOR = 0.85;
 const MAX_SCALE_FACTOR = 4.2;
 const DRAG_SENSITIVITY = 0.32;
+const AUTO_ROTATE_DEG_PER_SEC = 7.5;
 
 function clampLatitude(lat: number): number {
   return Math.max(-85, Math.min(85, lat));
 }
 
 function normalizeLonDelta(delta: number): number {
-  let d = ((delta + 180) % 360 + 360) % 360 - 180;
+  let d = (((delta + 180) % 360) + 360) % 360 - 180;
   if (d === -180 && delta > 0) d = 180;
   return d;
 }
@@ -45,7 +53,10 @@ export function Globe({
   focusCountry,
   revealedTargetId,
   onSelectCountry,
-  interactive,
+  allowClickGuess,
+  theme,
+  distanceUnit,
+  autoRotate,
 }: GlobeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -59,7 +70,7 @@ export function Globe({
     color?: string;
   } | null>(null);
 
-  const rotationRef = useRef<[number, number, number]>([-15, -25, 0]);
+  const rotationRef = useRef<[number, number, number]>([-15, -22, 0]);
   const zoomRef = useRef(1);
   const targetRotationRef = useRef<[number, number] | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -71,6 +82,7 @@ export function Globe({
     startY: number;
     startRot: [number, number, number];
   } | null>(null);
+  const userInteractedRef = useRef(false);
   const drawRef = useRef<() => void>(() => {});
   const hoveredIdRef = useRef<string | null>(null);
   const focusPulseRef = useRef(0);
@@ -88,6 +100,13 @@ export function Globe({
     drawRef.current();
   }, [zoomFactor]);
 
+  // Reset idle auto-spin flag when a brand new round starts with no guesses.
+  useEffect(() => {
+    if (guesses.length === 0 && !focusCountry) {
+      userInteractedRef.current = false;
+    }
+  }, [guesses.length, focusCountry]);
+
   // Resize observer so the globe stays crisp and centered across desktop and mobile.
   useEffect(() => {
     const el = containerRef.current;
@@ -96,7 +115,10 @@ export function Globe({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setSize({ width: Math.round(rect.width), height: Math.round(rect.height) });
+        setSize({
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        });
       }
     };
 
@@ -106,7 +128,7 @@ export function Globe({
     return () => ro.disconnect();
   }, []);
 
-  // Build draw function and re-render whenever data or viewport size changes.
+  // Build draw function and re-render whenever data, theme, or viewport size changes.
   useEffect(() => {
     const draw = () => {
       const canvas = canvasRef.current;
@@ -114,9 +136,13 @@ export function Globe({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
+      const palette = theme.globe;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const { width, height } = size;
-      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      if (
+        canvas.width !== Math.round(width * dpr) ||
+        canvas.height !== Math.round(height * dpr)
+      ) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
       }
@@ -124,7 +150,7 @@ export function Globe({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      const baseRadius = Math.min(width, height) * 0.43;
+      const baseRadius = Math.min(width, height) * 0.44;
       const radius = baseRadius * zoomRef.current;
       const cx = width / 2;
       const cy = height / 2;
@@ -137,28 +163,35 @@ export function Globe({
 
       const path = geoPath(projection, ctx);
 
-      // Outer atmospheric glow
-      const glow = ctx.createRadialGradient(cx, cy, radius * 0.88, cx, cy, radius * 1.18);
-      glow.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
-      glow.addColorStop(0.5, 'rgba(14, 165, 233, 0.12)');
-      glow.addColorStop(1, 'rgba(7, 11, 20, 0)');
+      // Vibrant outer atmospheric halo
+      const glow = ctx.createRadialGradient(
+        cx,
+        cy,
+        radius * 0.9,
+        cx,
+        cy,
+        radius * 1.18,
+      );
+      glow.addColorStop(0, palette.glowInner);
+      glow.addColorStop(0.5, palette.glowMid);
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.beginPath();
       ctx.arc(cx, cy, radius * 1.18, 0, Math.PI * 2);
       ctx.fillStyle = glow;
       ctx.fill();
 
-      // Deep ocean sphere with subtle sunlit specular shading
+      // Sunlit ocean sphere
       const ocean = ctx.createRadialGradient(
-        cx - radius * 0.32,
-        cy - radius * 0.32,
-        radius * 0.08,
+        cx - radius * 0.34,
+        cy - radius * 0.34,
+        radius * 0.06,
         cx,
         cy,
         radius,
       );
-      ocean.addColorStop(0, '#1e4e79');
-      ocean.addColorStop(0.45, '#0f2c4c');
-      ocean.addColorStop(1, '#08172b');
+      ocean.addColorStop(0, palette.oceanInner);
+      ocean.addColorStop(0.5, palette.oceanMid);
+      ocean.addColorStop(1, palette.oceanOuter);
       ctx.beginPath();
       path({ type: 'Sphere' });
       ctx.fillStyle = ocean;
@@ -167,31 +200,33 @@ export function Globe({
       // Graticule grid
       ctx.beginPath();
       path(graticule);
-      ctx.strokeStyle = 'rgba(148, 197, 255, 0.11)';
-      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = palette.graticule;
+      ctx.lineWidth = 0.75;
       ctx.stroke();
 
-      // Neutral base land layer (includes Antarctica & territories for realism)
+      // Base land layer (lush & colorful per active theme)
       ctx.beginPath();
       for (const land of allLandFeatures) {
         path(land);
       }
-      ctx.fillStyle = '#1f2e42';
+      ctx.fillStyle = palette.landFill;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
-      ctx.lineWidth = 0.55;
+      ctx.strokeStyle = palette.landStroke;
+      ctx.lineWidth = 0.6;
       ctx.stroke();
 
-      // Highlight hovered unguessed country lightly
+      // Hover highlight on unguessed country (subtle in click mode, gentle outline otherwise)
       if (hoveredIdRef.current && !guessById.has(hoveredIdRef.current)) {
-        const hoveredCountry = countries.find((c) => c.id === hoveredIdRef.current);
-        if (hoveredCountry) {
+        const hoveredCountry = countries.find(
+          (c) => c.id === hoveredIdRef.current,
+        );
+        if (hoveredCountry && allowClickGuess) {
           ctx.beginPath();
           path(hoveredCountry.feature);
-          ctx.fillStyle = 'rgba(148, 197, 255, 0.25)';
+          ctx.fillStyle = palette.landHoverFill;
           ctx.fill();
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.75)';
-          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = palette.landHoverStroke;
+          ctx.lineWidth = 1.25;
           ctx.stroke();
         }
       }
@@ -203,63 +238,98 @@ export function Globe({
         ctx.fillStyle = guess.color;
         ctx.fill();
         ctx.strokeStyle = guess.isCorrect
-          ? '#a7f3d0'
+          ? palette.correctStroke
           : guess.heat > 0.65
-            ? 'rgba(255, 241, 242, 0.85)'
-            : 'rgba(15, 23, 42, 0.75)';
-        ctx.lineWidth = guess.isCorrect ? 1.8 : 0.9;
+            ? 'rgba(255, 241, 242, 0.92)'
+            : 'rgba(15, 23, 42, 0.65)';
+        ctx.lineWidth = guess.isCorrect ? 2 : 1;
         ctx.stroke();
       }
 
-      // Revealed target highlight if player gave up without guessing it
+      // Revealed target highlight if player lost or gave up
       if (revealedTargetId && !guessById.has(revealedTargetId)) {
         const target = countries.find((c) => c.id === revealedTargetId);
         if (target) {
           ctx.beginPath();
           path(target.feature);
-          ctx.fillStyle = '#38bdf8';
+          ctx.fillStyle = palette.revealedFill;
           ctx.fill();
-          ctx.strokeStyle = '#e0f2fe';
-          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = palette.revealedStroke;
+          ctx.lineWidth = 1.8;
           ctx.stroke();
         }
       }
 
-      // Pulsing focus ring on latest guessed country (or revealed target)
+      // Pulsing focus ring on latest guessed country or revealed target
       if (focusCountry) {
         const projected = projection(focusCountry.centroid);
         if (projected) {
           const [px, py] = projected;
-          // Ensure point is on the visible front hemisphere
-          const distFromCenter = Math.hypot(px - cx, py - cy);
-          if (distFromCenter < radius) {
+          if (Math.hypot(px - cx, py - cy) < radius) {
             const pulse = focusPulseRef.current;
-            const ringRadius = 6 + pulse * 14;
+            const ringRadius = 6 + pulse * 15;
             ctx.beginPath();
             ctx.arc(px, py, ringRadius, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - pulse) * 0.75})`;
-            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - pulse) * 0.85})`;
+            ctx.lineWidth = 2;
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+            ctx.arc(px, py, 3.6, 0, Math.PI * 2);
             ctx.fillStyle = '#ffffff';
             ctx.fill();
           }
         }
       }
 
-      // Crisp sphere rim
+      // Glossy sunlit rim highlight
       ctx.beginPath();
       path({ type: 'Sphere' });
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
-      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = palette.rim;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     };
 
     drawRef.current = draw;
     draw();
-  }, [allLandFeatures, countries, focusCountry, graticule, guessById, guesses, revealedTargetId, size]);
+  }, [
+    allLandFeatures,
+    allowClickGuess,
+    countries,
+    focusCountry,
+    graticule,
+    guessById,
+    guesses,
+    revealedTargetId,
+    size,
+    theme,
+  ]);
+
+  // Gentle auto-rotate before the first guess (respects Settings toggle).
+  useEffect(() => {
+    if (!autoRotate || guesses.length > 0 || focusCountry) return;
+
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      if (userInteractedRef.current || dragStateRef.current?.active) {
+        return;
+      }
+      const dt = Math.min(0.08, (now - lastTime) / 1000);
+      lastTime = now;
+      rotationRef.current = [
+        rotationRef.current[0] - AUTO_ROTATE_DEG_PER_SEC * dt,
+        rotationRef.current[1],
+        0,
+      ];
+      drawRef.current();
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [autoRotate, guesses.length, focusCountry]);
 
   // Smooth fly-to animation when focusCountry changes
   useEffect(() => {
@@ -270,12 +340,16 @@ export function Globe({
     ];
 
     const startTime = performance.now();
-    const startRot: [number, number] = [rotationRef.current[0], rotationRef.current[1]];
+    const startRot: [number, number] = [
+      rotationRef.current[0],
+      rotationRef.current[1],
+    ];
     const dLon = normalizeLonDelta(targetRotationRef.current[0] - startRot[0]);
     const dLat = targetRotationRef.current[1] - startRot[1];
     const duration = 680;
 
-    if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
+    if (animFrameRef.current !== null)
+      cancelAnimationFrame(animFrameRef.current);
 
     const step = (now: number) => {
       const t = Math.min(1, (now - startTime) / duration);
@@ -307,14 +381,17 @@ export function Globe({
     };
   }, [focusCountry]);
 
-  const findCountryAtPoint = (clientX: number, clientY: number): CountryFeature | null => {
+  const findCountryAtPoint = (
+    clientX: number,
+    clientY: number,
+  ): CountryFeature | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
 
-    const baseRadius = Math.min(size.width, size.height) * 0.43;
+    const baseRadius = Math.min(size.width, size.height) * 0.44;
     const radius = baseRadius * zoomRef.current;
     const cx = size.width / 2;
     const cy = size.height / 2;
@@ -339,6 +416,7 @@ export function Globe({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    userInteractedRef.current = true;
     if (animFrameRef.current !== null) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
@@ -373,7 +451,6 @@ export function Globe({
       return;
     }
 
-    // Hover feedback when not dragging
     const canvas = canvasRef.current;
     if (!canvas) return;
     const hit = findCountryAtPoint(e.clientX, e.clientY);
@@ -402,7 +479,7 @@ export function Globe({
           ? 'Target country!'
           : guessed.isBordering
             ? `Bordering · ${directionArrow(guessed.direction)} ${guessed.direction}`
-            : `${formatDistance(guessed.distanceKm)} · ${directionArrow(guessed.direction)} ${guessed.direction}`,
+            : `${formatDistance(guessed.distanceKm, distanceUnit)} · ${directionArrow(guessed.direction)} ${guessed.direction}`,
         color: guessed.color,
       });
     } else if (revealedTargetId === hit.id) {
@@ -411,14 +488,14 @@ export function Globe({
         y,
         label: hit.name,
         detail: 'Mystery country',
-        color: '#38bdf8',
+        color: theme.globe.revealedFill,
       });
-    } else if (interactive) {
+    } else if (allowClickGuess) {
       setHoveredInfo({
         x,
         y,
         label: 'Click to guess',
-        detail: 'Or search by name',
+        detail: 'Easy mode',
       });
     } else {
       setHoveredInfo(null);
@@ -430,7 +507,7 @@ export function Globe({
     dragStateRef.current = null;
     if (!drag || drag.pointerId !== e.pointerId) return;
 
-    if (!drag.moved && interactive && onSelectCountry) {
+    if (!drag.moved && allowClickGuess && onSelectCountry) {
       const hit = findCountryAtPoint(e.clientX, e.clientY);
       if (hit && !guessById.has(hit.id)) {
         onSelectCountry(hit);
@@ -449,8 +526,12 @@ export function Globe({
   const resetView = () => {
     setZoomFactor(1);
     rotationRef.current = focusCountry
-      ? [-focusCountry.centroid[0], clampLatitude(-focusCountry.centroid[1]), 0]
-      : [-15, -25, 0];
+      ? [
+          -focusCountry.centroid[0],
+          clampLatitude(-focusCountry.centroid[1]),
+          0,
+        ]
+      : [-15, -22, 0];
     drawRef.current();
   };
 
@@ -477,8 +558,8 @@ export function Globe({
         <div
           className="globe-tooltip"
           style={{
-            left: Math.min(Math.max(hoveredInfo.x, 70), size.width - 70),
-            top: Math.max(hoveredInfo.y - 16, 40),
+            left: Math.min(Math.max(hoveredInfo.x, 76), size.width - 76),
+            top: Math.max(hoveredInfo.y - 16, 44),
           }}
         >
           <span className="globe-tooltip-title">
