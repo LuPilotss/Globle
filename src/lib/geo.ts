@@ -1,8 +1,13 @@
-import type { CompassDirection, CountryFeature } from '../types/game';
+import type {
+  CompassDirection,
+  CountryFeature,
+  DistanceUnit,
+} from '../types/game';
 
 export const EARTH_RADIUS_KM = 6371;
 /** Maximum practical distance on Earth for color normalization (half circumference ≈ 20,015 km). */
 export const MAX_HEAT_DISTANCE_KM = 15000;
+const KM_TO_MI = 0.621371;
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -147,15 +152,15 @@ interface ColorStop {
 }
 
 /**
- * Heatmap palette: very far = pale warm cream, medium = vivid coral/orange,
- * very close = intense crimson red. Exact match gets emerald highlight separately.
+ * Heatmap palette: very far = pale sunny cream, medium = vivid tangerine/coral,
+ * very close = intense crimson magenta. Exact match gets vibrant emerald separately.
  */
 const HEAT_STOPS: ColorStop[] = [
-  { stop: 0.0, r: 245, g: 240, b: 225 }, // pale cream (very far)
-  { stop: 0.25, r: 253, g: 213, b: 147 }, // soft apricot
-  { stop: 0.5, r: 251, g: 146, b: 60 }, // warm orange
-  { stop: 0.78, r: 239, g: 68, b: 68 }, // strong red
-  { stop: 1.0, r: 136, g: 19, b: 55 }, // deep crimson (adjacent/hot)
+  { stop: 0.0, r: 254, g: 249, b: 231 }, // soft warm cream (very far)
+  { stop: 0.25, r: 253, g: 214, b: 102 }, // sunny gold
+  { stop: 0.5, r: 251, g: 146, b: 60 }, // vivid orange
+  { stop: 0.78, r: 239, g: 68, b: 68 }, // bright red
+  { stop: 1.0, r: 159, g: 18, b: 57 }, // deep crimson (adjacent/hot)
 ];
 
 function lerp(a: number, b: number, t: number): number {
@@ -189,9 +194,13 @@ export function distanceToColor(distanceKm: number, isCorrect = false): string {
   return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Formats km distance cleanly (e.g., 1,240 km). */
-export function formatDistance(distanceKm: number): string {
-  return `${Math.round(distanceKm).toLocaleString('en-US')} km`;
+/** Formats distance cleanly in kilometers or miles (e.g., 1,240 km or 770 mi). */
+export function formatDistance(
+  distanceKm: number,
+  unit: DistanceUnit = 'km',
+): string {
+  const value = unit === 'mi' ? distanceKm * KM_TO_MI : distanceKm;
+  return `${Math.round(value).toLocaleString('en-US')} ${unit}`;
 }
 
 /** Returns a short qualitative proximity label. */
