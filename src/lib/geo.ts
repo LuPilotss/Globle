@@ -156,7 +156,7 @@ export interface ProximityTier {
  * Bordering (0 km), 1-250 km, 251-600 km, 601-1200 km, 1201-2500 km, and farther guesses.
  */
 export const PROXIMITY_TIERS: ProximityTier[] = [
-  { id: 'bordering', label: 'Bordering!', shortLabel: '0 km', maxKm: 0, color: '#9d174d' }, // deep royal magenta
+  { id: 'bordering', label: 'Bordering!', shortLabel: '0 km', maxKm: 0, color: '#881337' }, // deep royal burgundy-magenta
   { id: 'ultra', label: 'Ultra close', shortLabel: '<250', maxKm: 250, color: '#dc2626' }, // vivid crimson red
   { id: 'very-close', label: 'Very close', shortLabel: '<600', maxKm: 600, color: '#f97316' }, // fiery orange
   { id: 'close', label: 'Close', shortLabel: '<1.2k', maxKm: 1200, color: '#f59e0b' }, // warm amber
