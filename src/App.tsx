@@ -38,7 +38,7 @@ export default function App() {
 
   const [game, setGame] = useState<GameSnapshot>(() => {
     const previousId = loadLastTargetId();
-    const initial = createGameSnapshot(world.countries, previousId);
+    const initial = createGameSnapshot(world.countries, 'easy', previousId);
     saveLastTargetId(initial.target.id);
     return initial;
   });
@@ -106,7 +106,7 @@ export default function App() {
   };
 
   const handleNewGame = () => {
-    const next = createGameSnapshot(world.countries, game.target.id);
+    const next = createGameSnapshot(world.countries, game.difficulty, game.target.id);
     saveLastTargetId(next.target.id);
     setGame(next);
     setFocusCountry(null);
