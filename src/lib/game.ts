@@ -1,6 +1,7 @@
 import { iso2ToFlagEmoji } from '../data/countryMetadata';
 import type {
   CountryFeature,
+  DifficultyId,
   GameSnapshot,
   GuessRecord,
   HintItem,
@@ -46,16 +47,19 @@ export function pickRandomCountry(
 /** Creates a fresh round state targeting a randomly selected country. */
 export function createGameSnapshot(
   countries: CountryFeature[],
+  difficulty: DifficultyId = 'easy',
   previousTargetId?: string,
   rng: () => number = Math.random,
 ): GameSnapshot {
   return {
+    difficulty,
     target: pickRandomCountry(countries, previousTargetId, rng),
     guesses: [],
     hintsRevealed: 0,
     status: 'playing',
     lastGuessedId: null,
     gaveUp: false,
+    roundScore: null,
   };
 }
 

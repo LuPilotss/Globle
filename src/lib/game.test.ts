@@ -34,11 +34,13 @@ describe('game engine', () => {
   });
 
   it('creates a clean initial snapshot', () => {
-    const snap = createGameSnapshot(countries, undefined, () => 0.5);
+    const snap = createGameSnapshot(countries, 'medium', undefined, () => 0.5);
+    expect(snap.difficulty).toBe('medium');
     expect(snap.status).toBe('playing');
     expect(snap.guesses).toHaveLength(0);
     expect(snap.hintsRevealed).toBe(0);
     expect(snap.gaveUp).toBe(false);
+    expect(snap.roundScore).toBeNull();
   });
 
   it('evaluates exact, bordering, and distant guesses properly', () => {
@@ -112,18 +114,24 @@ describe('stats storage', () => {
     window.localStorage.clear();
   });
 
-  it('records wins, streaks, best guesses, and give-ups cleanly', () => {
+  it('records wins, streaks, scores, difficulty breakdown, and losses cleanly', () => {
     let stats = createEmptyStats();
-    stats = recordWin(stats, 6);
+    stats = recordWin(stats, 6, 450, 'medium');
     expect(stats.gamesWon).toBe(1);
     expect(stats.currentStreak).toBe(1);
     expect(stats.bestGuesses).toBe(6);
+    expect(stats.totalScore).toBe(450);
+    expect(stats.bestScore).toBe(450);
+    expect(stats.winsByDifficulty.medium).toBe(1);
     expect(getAverageGuesses(stats)).toBe('6.0');
 
-    stats = recordWin(stats, 4);
+    stats = recordWin(stats, 4, 880, 'hard');
     expect(stats.currentStreak).toBe(2);
     expect(stats.bestStreak).toBe(2);
     expect(stats.bestGuesses).toBe(4);
+    expect(stats.totalScore).toBe(1330);
+    expect(stats.bestScore).toBe(880);
+    expect(stats.winsByDifficulty.hard).toBe(1);
     expect(getAverageGuesses(stats)).toBe('5.0');
 
     stats = recordGiveUp(stats);
