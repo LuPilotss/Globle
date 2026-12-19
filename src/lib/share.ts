@@ -1,4 +1,4 @@
-import type { GameSnapshot, GuessRecord } from '../types/game';
+import type { GameMode, GameSnapshot, GuessRecord } from '../types/game';
 import { DIFFICULTIES } from './difficulty';
 
 function heatToEmoji(guess: GuessRecord): string {
@@ -10,7 +10,11 @@ function heatToEmoji(guess: GuessRecord): string {
 }
 
 /** Builds a spoiler-free shareable text summary of a completed Globle round. */
-export function buildShareText(game: GameSnapshot): string {
+export function buildShareText(
+  game: GameSnapshot,
+  mode: GameMode = 'unlimited',
+  dailyDateKey?: string,
+): string {
   const cfg = DIFFICULTIES[game.difficulty];
   const tries =
     cfg.maxGuesses === null
@@ -24,8 +28,15 @@ export function buildShareText(game: GameSnapshot): string {
     game.hintsRevealed > 0 ? ` · ${game.hintsRevealed} hints` : ' · No hints';
   const grid = game.guesses.map(heatToEmoji).join('');
 
+  const header =
+    mode === 'daily' && dailyDateKey
+      ? `🌍 Globle Daily ${dailyDateKey} (${cfg.label})`
+      : mode === 'practice'
+        ? `🌍 Globle Practice (${cfg.label})`
+        : `🌍 Globle (${cfg.label})`;
+
   return [
-    `🌍 Globle (${cfg.label})`,
+    header,
     `${statusLine}${hintsLine}`,
     grid,
     'https://lupilotss.github.io/Globle/',

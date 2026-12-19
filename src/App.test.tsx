@@ -101,6 +101,22 @@ describe('Globle App', () => {
     expect(screen.getByRole('dialog', { name: /how to play globle/i })).toBeInTheDocument();
   });
 
+  it('switches to Daily Challenge and Practice continent filter modes', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('tab', { name: /daily/i }));
+    expect(screen.getAllByText(/daily challenge ·/i).length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole('tab', { name: /practice/i }));
+    expect(
+      screen.getByRole('group', { name: /practice continent filter/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^europe$/i }));
+    expect(screen.getByText(/Practice \(Europe\)/i)).toBeInTheDocument();
+  });
+
   it('reveals the answer and allows starting a new game', async () => {
     const user = userEvent.setup();
     render(<App />);
