@@ -301,20 +301,26 @@ export function RegionMap({
     // Cities mode: subtle unguessed pins in Easy mode + vibrant guessed markers with directional pointer
     if (mode === 'cities') {
       if (allowClickGuess) {
+        const dense = cities.length > 100;
+        const baseDotR = dense ? Math.min(3.6, 1.85 + zoom * 0.35) : 4.2;
         for (const city of cities) {
           if (guessById.has(city.id)) continue;
           const pt = projection(city.coords);
           if (!pt) continue;
           const isHovered = hoveredIdRef.current === city.id;
           ctx.beginPath();
-          ctx.arc(pt[0], pt[1], isHovered ? 6.5 : 4.2, 0, Math.PI * 2);
+          ctx.arc(pt[0], pt[1], isHovered ? 6 : baseDotR, 0, Math.PI * 2);
           ctx.fillStyle = isHovered
             ? '#ffffff'
-            : 'rgba(255, 255, 255, 0.62)';
+            : dense
+              ? 'rgba(255, 255, 255, 0.48)'
+              : 'rgba(255, 255, 255, 0.62)';
           ctx.fill();
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-          ctx.lineWidth = isHovered ? 1.8 : 1;
-          ctx.stroke();
+          if (!dense || isHovered || zoom >= 2.2) {
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
+            ctx.lineWidth = isHovered ? 1.8 : 0.7;
+            ctx.stroke();
+          }
         }
       }
 
@@ -430,6 +436,7 @@ export function RegionMap({
     revealedTargetId,
     size,
     theme,
+    zoom,
   ]);
 
   const hitTest = (

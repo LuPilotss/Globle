@@ -10,6 +10,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
+import { loadPackRegionCities } from '../data/packs';
 import { DIFFICULTIES } from '../lib/difficulty';
 import { directionArrow, directionLabel, formatDistance } from '../lib/geo';
 import type { ThemeDefinition } from '../lib/settings';
@@ -63,10 +64,37 @@ export function SubPracticePanel({
   soundEnabled,
   onSelectDifficulty,
 }: SubPracticePanelProps) {
-  const cities = useMemo(
+  const fallbackCities = useMemo(
     () => pack.citiesByRegion.get(activeRegion.id) ?? [],
     [activeRegion.id, pack.citiesByRegion],
   );
+  const [cities, setCities] = useState<CityMetadata[]>(fallbackCities);
+  const [loadingCities, setLoadingCities] = useState(false);
+
+  // Lazy-load the complete official comuni list (all 7,904 across Italy) when playing Cities.
+  useEffect(() => {
+    if (scope !== 'cities') return;
+    let cancelled = false;
+    setLoadingCities(true);
+    void loadPackRegionCities(pack.countryId, activeRegion.id)
+      .then((loaded) => {
+        if (!cancelled && loaded.length > 0) {
+          setCities(loaded);
+          setTargetId(pickRandomItem(loaded).id);
+          setGuesses([]);
+          setHintsRevealed(0);
+          setStatus('playing');
+          setGaveUp(false);
+          setFocusCoords(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCities(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRegion.id, pack.countryId, scope]);
 
   const [targetId, setTargetId] = useState<string>(() =>
     scope === 'cities'
@@ -89,8 +117,11 @@ export function SubPracticePanel({
 
   // Reset round cleanly whenever scope, pack, region, or difficulty changes.
   useEffect(() => {
+    if (scope === 'cities') {
+      setCities(fallbackCities);
+    }
     const pool: Array<{ id: string }> =
-      scope === 'cities' ? cities : pack.regions;
+      scope === 'cities' ? fallbackCities : pack.regions;
     if (pool.length === 0) return;
     setTargetId(pickRandomItem(pool).id);
     setGuesses([]);
@@ -101,7 +132,7 @@ export function SubPracticePanel({
     setQuery('');
     setOpen(false);
     setFeedback(null);
-  }, [cities, difficulty, pack.countryId, pack.regions, scope, activeRegion.id]);
+  }, [fallbackCities, difficulty, pack.countryId, pack.regions, scope, activeRegion.id]);
 
   const targetRegion =
     scope === 'regions'
@@ -321,7 +352,9 @@ export function SubPracticePanel({
                 <span>
                   {scope === 'regions'
                     ? `${pack.nativeName} Regions (20) · Practice (${diffConfig.label})`
-                    : `${activeRegion.name} Cities (${cities.length}) · Practice (${diffConfig.label})`}
+                    : loadingCities
+                      ? `Loading all ${activeRegion.name} comuni...`
+                      : `${activeRegion.name} (${cities.length} comuni) · Practice (${diffConfig.label})`}
                 </span>
               </div>
             )}

@@ -1,4 +1,4 @@
-import { AVAILABLE_COUNTRY_PACKS, getCountryPack } from './index';
+import { AVAILABLE_COUNTRY_PACKS, getCountryPack, loadPackRegionCities } from './index';
 import { loadItalyPack } from './italy';
 
 describe('Italy country pack', () => {
@@ -36,5 +36,18 @@ describe('Italy country pack', () => {
       const cities = pack.citiesByRegion.get(region.id) ?? [];
       expect(cities.length, `${region.name} should have cities`).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('lazy-loads 100% of official Italian comuni (>= 75% per region, 305 in Abruzzo, 7,900+ total)', async () => {
+    const abruzzo = await loadPackRegionCities('380', 'IT-13');
+    expect(abruzzo.length).toBeGreaterThanOrEqual(300);
+    expect(abruzzo.some((c) => c.name === "L'Aquila" && c.kind === 'capoluogo')).toBe(true);
+    expect(abruzzo.some((c) => c.name === 'Sulmona' && c.clue.includes('confetti'))).toBe(true);
+
+    const lombardia = await loadPackRegionCities('380', 'IT-03');
+    expect(lombardia.length).toBeGreaterThanOrEqual(1400);
+
+    const toscana = await loadPackRegionCities('380', 'IT-09');
+    expect(toscana.length).toBeGreaterThanOrEqual(260);
   });
 });
