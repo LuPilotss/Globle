@@ -9,7 +9,7 @@ A vibrant, interactive multi-level world geography guessing game built with Reac
 - **Multi-Level Practice Drill-Down**:
   - **Countries** → filter by continent (`All`, `Africa`, `Asia`, `Europe`, `North America`, `Oceania`, `South America`).
   - **Regions** → pick **Italia** and guess all 20 *regioni* on a zoomed-in Mercator map with native Italian names (`Toscana`, `Sicilia`, `Lombardia`, …) and English aliases accepted in search (`"Tuscany"`, `"Sicily"`, …).
-  - **Cities** → pick **Italia** → pick any region (including a deep **36-location Abruzzo pack** across `AQ`, `PE`, `CH`, `TE` plus cities in all other 19 Italian regions!) with crisp pin markers and directional arrow pointers.
+  - **Cities** → pick **Italia** → pick any region to guess from **100% of all 7,904 official Italian *comuni*** (including all **305** in Abruzzo, **1,506** in Lombardia, **273** in Toscana, etc.) — **lazy-loaded** in a tiny separate chunk only when playing Cities, with crisp pin markers and directional arrow pointers.
   - Built on a scalable `CountryPack` architecture so additional countries can plug in cleanly.
 - **3 Game Modes**:
   - **Unlimited**: Fresh random country every round with streak & score tracking.

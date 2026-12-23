@@ -1,5 +1,5 @@
-import type { CountryPack } from '../../types/packs';
-import { loadItalyPack } from './italy';
+import type { CityMetadata, CountryPack } from '../../types/packs';
+import { loadItalyPack, loadItalyRegionCities } from './italy';
 
 export interface CountryPackSummary {
   countryId: string;
@@ -26,5 +26,18 @@ export function getCountryPack(countryId: string): CountryPack | null {
       return loadItalyPack();
     default:
       return null;
+  }
+}
+
+/** Lazy-loads the full municipality list for a specific country & region. */
+export async function loadPackRegionCities(
+  countryId: string,
+  regionId: string,
+): Promise<CityMetadata[]> {
+  switch (countryId) {
+    case '380':
+      return loadItalyRegionCities(regionId);
+    default:
+      return [];
   }
 }

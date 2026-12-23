@@ -266,3 +266,76 @@ export function loadItalyPack(): CountryPack {
   };
   return cachedItalyPack;
 }
+
+interface RawComuniPack {
+  provinces: Record<string, string>;
+  regions: Record<string, Array<[string, string, number, number]>>;
+}
+
+let cachedFullCitiesByRegion: Map<string, CityMetadata[]> | null = null;
+
+function normalizeKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Lazy-loads ALL 7,904 official Italian comuni (~75 KB gzipped chunk) only when
+ * the player enters Practice -> Cities, keeping initial homepage load ultra-fast.
+ * Preserves curated clues, types, and aliases for notable cities and borghi.
+ */
+export async function loadItalyRegionCities(
+  regionId: string,
+): Promise<CityMetadata[]> {
+  if (!cachedFullCitiesByRegion) {
+    const basePack = loadItalyPack();
+    const mod = await import('./italyComuni.json');
+    const raw = (mod.default ?? mod) as unknown as RawComuniPack;
+
+    const map = new Map<string, CityMetadata[]>();
+    for (const [regId, tuples] of Object.entries(raw.regions)) {
+      const curatedList = basePack.citiesByRegion.get(regId) ?? [];
+      const curatedByKey = new Map<string, CityMetadata>();
+      for (const c of curatedList) {
+        curatedByKey.set(normalizeKey(c.name), c);
+      }
+
+      const merged: CityMetadata[] = tuples.map(([name, provCode, lon, lat], idx) => {
+        const curated = curatedByKey.get(normalizeKey(name));
+        const provName = raw.provinces[provCode] ?? provCode;
+        if (curated) {
+          return {
+            ...curated,
+            provinceName: provName || curated.provinceName,
+            coords: [lon, lat],
+          };
+        }
+        return {
+          id: `${regId.toLowerCase()}-c-${idx}`,
+          name,
+          aliases: [],
+          regionId: regId,
+          province: provCode,
+          provinceName: provName,
+          kind: 'borgo',
+          coords: [lon, lat],
+          clue: `Comune in the province of ${provName} (${provCode})`,
+        };
+      });
+
+      merged.sort((a, b) => a.name.localeCompare(b.name, 'it'));
+      map.set(regId, merged);
+    }
+
+    cachedFullCitiesByRegion = map;
+  }
+
+  return (
+    cachedFullCitiesByRegion.get(regionId) ??
+    loadItalyPack().citiesByRegion.get(regionId) ??
+    []
+  );
+}
