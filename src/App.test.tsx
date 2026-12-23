@@ -115,6 +115,23 @@ describe('Globle App', () => {
 
     await user.click(screen.getByRole('button', { name: /^europe$/i }));
     expect(screen.getByText(/Practice \(Europe\)/i)).toBeInTheDocument();
+
+    // Drill into Regions (Italia)
+    await user.click(screen.getByRole('button', { name: /^regions$/i }));
+    expect(
+      screen.getByLabelText(/interactive map of italian regions/i),
+    ).toBeInTheDocument();
+
+    // Drill into Cities (default Abruzzo)
+    await user.click(screen.getByRole('button', { name: /^cities$/i }));
+    expect(
+      screen.getByLabelText(/interactive map of abruzzo cities/i),
+    ).toBeInTheDocument();
+
+    const cityInput = screen.getByLabelText(/guess a city or town/i);
+    await user.type(cityInput, 'Pesc');
+    await user.click(screen.getByRole('option', { name: /pescara/i }));
+    expect(screen.getByRole('region', { name: /your guesses/i })).toHaveTextContent(/Pescara/);
   });
 
   it('reveals the answer and allows starting a new game', async () => {

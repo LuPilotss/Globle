@@ -24,6 +24,8 @@ import { HintPanel } from './components/HintPanel';
 import { ModeBar } from './components/ModeBar';
 import { SettingsModal } from './components/SettingsModal';
 import { StatsModal } from './components/StatsModal';
+import { SubPracticePanel } from './components/SubPracticePanel';
+import { AVAILABLE_COUNTRY_PACKS, getCountryPack } from './data/packs';
 import { loadWorldData } from './data/worldAtlas';
 import {
   calculatePotentialScore,
@@ -77,6 +79,7 @@ import type {
   GameSnapshot,
   GameStats,
 } from './types/game';
+import type { PracticeScope } from './types/packs';
 
 export default function App() {
   const world = useMemo(() => loadWorldData(), []);
@@ -86,6 +89,22 @@ export default function App() {
   const [stats, setStats] = useState<GameStats>(() => loadStats());
   const [mode, setMode] = useState<GameMode>('unlimited');
   const [continentFilter, setContinentFilter] = useState<ContinentFilter>('All');
+  const [practiceScope, setPracticeScope] = useState<PracticeScope>('countries');
+  const [selectedCountryId, setSelectedCountryId] = useState<string>(
+    AVAILABLE_COUNTRY_PACKS[0]!.countryId,
+  );
+  const [selectedRegionId, setSelectedRegionId] = useState<string>('IT-13'); // Default to Abruzzo!
+
+  const activePack = useMemo(
+    () => getCountryPack(selectedCountryId) ?? getCountryPack('380')!,
+    [selectedCountryId],
+  );
+  const activePackRegion = useMemo(
+    () =>
+      activePack.regionsById.get(selectedRegionId) ??
+      activePack.regions[0]!,
+    [activePack, selectedRegionId],
+  );
 
   const [unlimitedGame, setUnlimitedGame] = useState<GameSnapshot>(() => {
     const savedDiff = loadDifficulty();
@@ -232,6 +251,24 @@ export default function App() {
     setFocusCountry(null);
     setCopiedShare(false);
     setInputResetToken((t) => t + 1);
+  };
+
+  const handleSelectScope = (nextScope: PracticeScope) => {
+    setPracticeScope(nextScope);
+    setFocusCountry(null);
+    setCopiedShare(false);
+    setInputResetToken((t) => t + 1);
+  };
+
+  const handleSelectCountryPack = (countryId: string) => {
+    setSelectedCountryId(countryId);
+    const pack = getCountryPack(countryId);
+    if (pack && pack.regions.length > 0) {
+      setSelectedRegionId(
+        pack.regionsById.has('IT-13') ? 'IT-13' : pack.regions[0]!.id,
+      );
+    }
+    setFocusCountry(null);
   };
 
   const handleSelectDifficulty = (nextDiff: DifficultyId) => {
@@ -506,10 +543,30 @@ export default function App() {
         dailyCompleted={dailyCompleted}
         dailyDateKey={todayKey}
         continentFilter={continentFilter}
+        practiceScope={practiceScope}
+        selectedCountryId={selectedCountryId}
+        selectedRegionId={activePackRegion.id}
+        availableRegions={activePack.regions}
         onSelectMode={handleSelectMode}
         onSelectContinent={handleSelectContinent}
+        onSelectScope={handleSelectScope}
+        onSelectCountry={handleSelectCountryPack}
+        onSelectRegion={setSelectedRegionId}
       />
 
+      {mode === 'practice' &&
+      (practiceScope === 'regions' || practiceScope === 'cities') ? (
+        <SubPracticePanel
+          scope={practiceScope}
+          pack={activePack}
+          activeRegion={activePackRegion}
+          difficulty={practiceGame.difficulty}
+          theme={activeTheme}
+          distanceUnit={settings.distanceUnit}
+          soundEnabled={settings.soundEnabled}
+          onSelectDifficulty={handleSelectDifficulty}
+        />
+      ) : (
       <main className="game-layout">
         <section className="globe-column" aria-label="World globe">
           <div className="globe-header-strip">
@@ -706,6 +763,7 @@ export default function App() {
           )}
         </aside>
       </main>
+      )}
 
       {showStats && (
         <StatsModal stats={stats} onClose={() => setShowStats(false)} />
