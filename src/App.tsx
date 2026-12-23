@@ -421,6 +421,36 @@ export default function App() {
     setStats(empty);
   };
 
+  /** Clicking the Globle logo returns to the Unlimited homepage and resets any active streak. */
+  const handleGoHome = () => {
+    if (stats.currentStreak > 0) {
+      setStats((prev) => {
+        const updated = { ...prev, currentStreak: 0 };
+        saveStats(updated);
+        return updated;
+      });
+    }
+    setMode('unlimited');
+    setPracticeScope('countries');
+    setContinentFilter('All');
+    setFocusCountry(null);
+    setCopiedShare(false);
+    setShowStats(false);
+    setShowSettings(false);
+    setShowHelp(false);
+    setShowNewConfirm(false);
+    setInputResetToken((t) => t + 1);
+    if (unlimitedGame.guesses.length > 0 || unlimitedGame.status !== 'playing') {
+      const next = createGameSnapshot(
+        world.countries,
+        unlimitedGame.difficulty,
+        unlimitedGame.target.id,
+      );
+      saveLastTargetId(next.target.id);
+      setUnlimitedGame(next);
+    }
+  };
+
   /** Header "New" action: ends streak, resets all saved stats, and starts a fresh game. */
   const handleConfirmResetNewGame = () => {
     const empty = createEmptyStats();
@@ -459,8 +489,20 @@ export default function App() {
       />
       <header className="topbar">
         <div className="brand">
-          <span className="brand-dot" aria-hidden="true" />
-          <h1>Globle</h1>
+          <button
+            type="button"
+            className="brand-home-btn"
+            aria-label="Globle home — returns to homepage and resets streak"
+            title={
+              stats.currentStreak > 0
+                ? `Return home (resets streak of ${stats.currentStreak})`
+                : 'Return to homepage'
+            }
+            onClick={handleGoHome}
+          >
+            <span className="brand-dot" aria-hidden="true" />
+            <h1>Globle</h1>
+          </button>
           <span
             className="diff-header-pill"
             style={{
