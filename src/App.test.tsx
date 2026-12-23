@@ -134,6 +134,38 @@ describe('Globle App', () => {
     expect(screen.getByRole('region', { name: /your guesses/i })).toHaveTextContent(/Pescara/);
   });
 
+  it('returns to Unlimited homepage and resets active streak when clicking the Globle logo', async () => {
+    window.localStorage.setItem(
+      'globle:stats:v1',
+      JSON.stringify({
+        gamesPlayed: 3,
+        gamesWon: 3,
+        currentStreak: 3,
+        bestStreak: 3,
+        bestGuesses: 2,
+        totalWinGuesses: 9,
+        totalScore: 1200,
+        bestScore: 500,
+        winsByDifficulty: { easy: 3, medium: 0, hard: 0 },
+        history: [3, 4, 2],
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('tab', { name: /practice/i }));
+    await user.click(screen.getByRole('button', { name: /globle home/i }));
+
+    expect(
+      screen.getByRole('tab', { name: /unlimited/i }),
+    ).toHaveAttribute('aria-selected', 'true');
+
+    const stored = JSON.parse(window.localStorage.getItem('globle:stats:v1')!);
+    expect(stored.currentStreak).toBe(0);
+    expect(stored.totalScore).toBe(1200);
+  });
+
   it('reveals the answer and allows starting a new game', async () => {
     const user = userEvent.setup();
     render(<App />);
