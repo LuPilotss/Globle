@@ -8,6 +8,7 @@ import {
 } from 'd3-geo';
 import type { Feature, Geometry } from 'geojson';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
+import { CONTINENT_CENTERS } from '../lib/modes';
 import {
   destinationPoint,
   directionArrow,
@@ -15,7 +16,12 @@ import {
   shadeHexColor,
 } from '../lib/geo';
 import type { ThemeDefinition } from '../lib/settings';
-import type { CountryFeature, DistanceUnit, GuessRecord } from '../types/game';
+import type {
+  ContinentFilter,
+  CountryFeature,
+  DistanceUnit,
+  GuessRecord,
+} from '../types/game';
 
 interface GlobeProps {
   allLandFeatures: Array<Feature<Geometry>>;
@@ -35,6 +41,8 @@ interface GlobeProps {
   distanceUnit: DistanceUnit;
   /** Gently auto-rotates the globe before the first guess. */
   autoRotate: boolean;
+  /** When set to a specific continent, highlights it, dims others, and restricts clicks to it. */
+  activeContinent?: ContinentFilter;
 }
 
 const MIN_SCALE_FACTOR = 0.85;
@@ -63,6 +71,7 @@ export function Globe({
   theme,
   distanceUnit,
   autoRotate,
+  activeContinent = 'All',
 }: GlobeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -233,16 +242,41 @@ export function Globe({
       ctx.lineWidth = 0.75;
       ctx.stroke();
 
-      // Base land layer (lush & colorful per active theme)
-      ctx.beginPath();
-      for (const land of allLandFeatures) {
-        path(land);
+      // Base land layer: dim out-of-play countries when a specific continent is selected.
+      if (activeContinent === 'All') {
+        ctx.beginPath();
+        for (const land of allLandFeatures) {
+          path(land);
+        }
+        ctx.fillStyle = palette.landFill;
+        ctx.fill();
+        ctx.strokeStyle = palette.landStroke;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        for (const land of allLandFeatures) {
+          path(land);
+        }
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+
+        // Highlight the active continent vibrantly so it pops immediately.
+        ctx.beginPath();
+        for (const c of countries) {
+          if (c.continent === activeContinent) {
+            path(c.feature);
+          }
+        }
+        ctx.fillStyle = palette.landFill;
+        ctx.fill();
+        ctx.strokeStyle = palette.landHoverStroke;
+        ctx.lineWidth = 1.05;
+        ctx.stroke();
       }
-      ctx.fillStyle = palette.landFill;
-      ctx.fill();
-      ctx.strokeStyle = palette.landStroke;
-      ctx.lineWidth = 0.6;
-      ctx.stroke();
 
       // Hover highlight on unguessed country (only in Easy click mode)
       if (allowClickGuess && hoveredIdRef.current && !guessById.has(hoveredIdRef.current)) {
@@ -362,8 +396,10 @@ export function Globe({
     drawRef.current = draw;
     draw();
   }, [
+    activeContinent,
     allLandFeatures,
     allowClickGuess,
+    countries,
     countriesById,
     focusCountry,
     graticule,
@@ -374,9 +410,53 @@ export function Globe({
     theme,
   ]);
 
+  // Smoothly rotate globe to face the chosen continent in Practice mode.
+  useEffect(() => {
+    if (activeContinent === 'All' || guesses.length > 0) return;
+    const center = CONTINENT_CENTERS[activeContinent];
+    if (!center) return;
+    userInteractedRef.current = true;
+    const targetRot: [number, number] = [-center[0], clampLatitude(-center[1])];
+    const startTime = performance.now();
+    const startRot: [number, number] = [
+      rotationRef.current[0],
+      rotationRef.current[1],
+    ];
+    const dLon = normalizeLonDelta(targetRot[0] - startRot[0]);
+    const dLat = targetRot[1] - startRot[1];
+    const duration = 620;
+
+    if (animFrameRef.current !== null)
+      cancelAnimationFrame(animFrameRef.current);
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      rotationRef.current = [
+        startRot[0] + dLon * eased,
+        clampLatitude(startRot[1] + dLat * eased),
+        0,
+      ];
+      drawRef.current();
+      if (t < 1) {
+        animFrameRef.current = requestAnimationFrame(step);
+      } else {
+        animFrameRef.current = null;
+      }
+    };
+
+    animFrameRef.current = requestAnimationFrame(step);
+    return () => {
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+    };
+  }, [activeContinent, guesses.length]);
+
   // Gentle auto-rotate before the first guess (respects Settings toggle).
   useEffect(() => {
-    if (!autoRotate || guesses.length > 0 || focusCountry) return;
+    if (!autoRotate || activeContinent !== 'All' || guesses.length > 0 || focusCountry) return;
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -398,7 +478,7 @@ export function Globe({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [autoRotate, guesses.length, focusCountry]);
+  }, [activeContinent, autoRotate, guesses.length, focusCountry]);
 
   // Smooth fly-to animation when focusCountry changes
   useEffect(() => {
@@ -495,6 +575,10 @@ export function Globe({
 
     for (let i = 0; i < countryBounds.length; i += 1) {
       const { country, maxRad } = countryBounds[i]!;
+      // Strictly ignore countries outside the selected Practice continent.
+      if (activeContinent !== 'All' && country.continent !== activeContinent) {
+        continue;
+      }
       if (geoDistance(country.centroid, coords) > maxRad) continue;
       if (geoContains(country.feature, coords)) {
         return country;
@@ -618,7 +702,11 @@ export function Globe({
 
     if (!drag.moved && allowClickGuess && onSelectCountry) {
       const hit = findCountryAtPoint(e.clientX, e.clientY);
-      if (hit && !guessById.has(hit.id)) {
+      if (
+        hit &&
+        !guessById.has(hit.id) &&
+        (activeContinent === 'All' || hit.continent === activeContinent)
+      ) {
         onSelectCountry(hit);
       }
     }

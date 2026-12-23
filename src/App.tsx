@@ -697,6 +697,11 @@ export default function App() {
             theme={activeTheme}
             distanceUnit={settings.distanceUnit}
             autoRotate={settings.autoRotate}
+            activeContinent={
+              mode === 'practice' && practiceScope === 'countries'
+                ? continentFilter
+                : 'All'
+            }
           />
 
           <div className="heat-legend" aria-label="Proximity color legend">
